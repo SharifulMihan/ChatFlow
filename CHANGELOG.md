@@ -5,6 +5,20 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-25
+
+### Highlights
+
+
+- **Accurate WhatsApp group system notices**: Modern WhatsApp 2026 notices (e.g., sharing message history, community joins, disappearing messages, admin changes, group calls/events) are now classified as `System` instead of creating a fake `"Contact"` participant.
+- **True DOM-order date separators & smart inferred timestamps**: Fixed date-separator discovery across nested wrappers and overlapping snapshots, eliminating false `dateOrderViolations` on inferred media/deleted message timestamps.
+- **Faster, more reliable background-tab scanning**: Detects unhydrated `data:image/` thumbnails, recovers non-`domId` interior rows, avoids false stalls on single tall images, tunes background quiet timers, and starts Pass 2 at the true top (`scrollTop = 0`).
+
+### Fixed
+- **WhatsApp 2026 Group System Patterns**: Expanded `LOCALIZED_SYSTEM_PATTERNS` in `content/selectors.js` for message-history sharing, community/invite joins, disappearing messages, message timers, admin changes, description/settings changes, group calls, and events; normalized stray newlines and punctuation spacing in `extractText()` `case 'system'`; updated `uniqueSystemRows` to reflect Pass 2–recovered system rows.
+- **True DOM-Order Date Separators & Inferred Timestamp Re-Resolution**: Rewrote `_collectOrderedMessageCandidates()` in `content/adapters/whatsapp.js` to walk children of the message list's Lowest Common Ancestor in true DOM order; fixed `inspectStandaloneRow()` to strip invisible/bidi chars, allow up to 50 chars, and parse with `lastDate = null`; added `timestampSource` (`'explicit' | 'inferred'`) and retained `bubbleTime` for `mergeRowMetadata()` upgrades and `_finalize()` calendar-date re-resolution in `content/scanner.js`.
+- **Background-Tab Image Detection, Interior Recovery & Timing**: Extended `detectMediaType()` to detect unhydrated `data:image/` (>500 chars / >48px), `mmg.whatsapp.net`, `[data-testid="media-canvas"]`, and `[data-testid*="image-viewer"]` images; deepened `getBubbleColor()` BFS from depth 2 to 4; extended `mergeSnapshot()` Pass 2 to recover non-`domId` interior rows between matched anchors; tuned `BACKGROUND_DOM_QUIET_MS` (`350ms`) / `BACKGROUND_DOM_MAX_WAIT_MS` (`1400ms`), added synthetic `WheelEvent` nudges, guarded against single tall-image empty steps, and started Pass 2 at `scrollTop = 0`.
+
 ## [2.7.1] - 2026-12-25
 
 ### Highlights

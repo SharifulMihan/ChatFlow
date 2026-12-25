@@ -34,8 +34,8 @@ const DOM_QUIET_MS = 300;              // Required ms of no DOM mutations before
 const DOM_MAX_WAIT_MS = 1500;          // Ceiling on DOM settle wait
 const MUTATION_WAIT_MS = 1200;         // Max ms to wait for MutationObserver in Phase 1
 export const BACKGROUND_STALL_MS = 30000;        // Relaxed stall timeout while tab is hidden
-export const BACKGROUND_DOM_QUIET_MS = 600;      // Longer quiet window while virtualizer hydrates offscreen
-export const BACKGROUND_DOM_MAX_WAIT_MS = 2500;  // Longer max settle wait in background tab
+export const BACKGROUND_DOM_QUIET_MS = 350;      // Quiet window while virtualizer hydrates offscreen
+export const BACKGROUND_DOM_MAX_WAIT_MS = 1400;  // Max settle wait in background tab
 export const BACKGROUND_MUTATION_WAIT_MS = 2200; // Longer mutation wait in Phase 1 when hidden
 
 function isTabHidden(doc = (typeof document !== 'undefined' ? document : null)) {
@@ -286,7 +286,25 @@ function mergeRowMetadata(mItem, sItem) {
   }
   if (!mItem.timestamp && sItem.timestamp) {
     mItem.timestamp = sItem.timestamp;
+    mItem.timestampSource = sItem.timestampSource || null;
     mItem.timestampApproximate = sItem.timestampApproximate;
+    if (sItem.timestampSource === 'explicit') mItem.bubbleTime = null;
+  } else if (mItem.timestampSource === 'inferred' && sItem.timestamp) {
+    if (sItem.timestampSource === 'explicit') {
+      mItem.timestamp = sItem.timestamp;
+      mItem.timestampSource = 'explicit';
+      mItem.bubbleTime = null;
+      mItem.timestampApproximate = sItem.timestampApproximate;
+    } else if (sItem.timestampSource === 'inferred') {
+      const mMs = new Date(mItem.timestamp).getTime();
+      const sMs = new Date(sItem.timestamp).getTime();
+      if (!isNaN(sMs) && (isNaN(mMs) || sMs > mMs)) {
+        mItem.timestamp = sItem.timestamp;
+      }
+    }
+  }
+  if (!mItem.bubbleTime && sItem.bubbleTime && mItem.timestampSource !== 'explicit') {
+    mItem.bubbleTime = sItem.bubbleTime;
   }
   if (!mItem.authorJid && sItem.authorJid) {
     mItem.authorJid = sItem.authorJid;
@@ -451,30 +469,45 @@ export function mergeSnapshot(masterList, snapshot) {
       if (masterList[i]?.domId) allDomIds.add(masterList[i].domId);
     }
 
-    // Recover interior lazy-rendered rows that have a brand-new domId
+    // Recover interior lazy-rendered rows (both with new domId and non-domId rows absent between anchors)
     for (let sIdx = 0; sIdx < lastMatchedSnapIdx; sIdx++) {
       if (matchedSnapToMaster.has(sIdx)) continue;
       const sItem = snapshot[sIdx];
-      if (!sItem?.domId || allDomIds.has(sItem.domId)) continue;
+      if (!sItem) continue;
 
-      let insertAt = -1;
+      let prevM = -1;
       for (let p = sIdx - 1; p >= 0; p--) {
         if (matchedSnapToMaster.has(p)) {
-          insertAt = matchedSnapToMaster.get(p) + 1;
+          prevM = matchedSnapToMaster.get(p);
           break;
         }
       }
-      if (insertAt === -1) {
-        for (let n = sIdx + 1; n <= lastMatchedSnapIdx; n++) {
-          if (matchedSnapToMaster.has(n)) {
-            insertAt = matchedSnapToMaster.get(n);
+      let nextM = -1;
+      for (let n = sIdx + 1; n <= lastMatchedSnapIdx; n++) {
+        if (matchedSnapToMaster.has(n)) {
+          nextM = matchedSnapToMaster.get(n);
+          break;
+        }
+      }
+
+      if (sItem.domId) {
+        if (allDomIds.has(sItem.domId)) continue;
+      } else {
+        if (prevM === -1 || nextM === -1) continue;
+        let dupBetween = false;
+        for (let m = prevM; m <= nextM; m++) {
+          if (isRowMatch(masterList[m], sItem)) {
+            dupBetween = true;
             break;
           }
         }
+        if (dupBetween) continue;
       }
+
+      const insertAt = prevM !== -1 ? prevM + 1 : nextM;
       if (insertAt >= 0) {
         masterList.splice(insertAt, 0, sItem);
-        allDomIds.add(sItem.domId);
+        if (sItem.domId) allDomIds.add(sItem.domId);
         insertedInterior++;
         for (const [k, v] of matchedSnapToMaster.entries()) {
           if (v >= insertAt) matchedSnapToMaster.set(k, v + 1);
@@ -1022,6 +1055,7 @@ export class ScanSession extends ScanController {
     let atBottomCount = 0;
     let lastScrollTop = -1;
     let forwardSteps = 0;
+    let consecutiveEmptyBgSteps = 0;
     const maxForwardSteps = 20000;
     let userStopped = false;
 
@@ -1042,6 +1076,9 @@ export class ScanSession extends ScanController {
         const step = Math.max(180, Math.floor(container.clientHeight * stepRatio));
         container.scrollTop += step;
         container.dispatchEvent(new Event('scroll', { bubbles: true }));
+        if (hidden && typeof WheelEvent === 'function') {
+          try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: step, bubbles: true })); } catch (_) {}
+        }
         forwardSteps++;
 
         await waitForDomQuiet(
@@ -1056,24 +1093,33 @@ export class ScanSession extends ScanController {
         let snapshot = adapter.extractMessages(this.doc);
         let mergeRes = mergeSnapshot(masterList, snapshot);
 
-        // Background hydration guard: if virtualizer didn't hydrate new rows while offscreen, nudge & re-read
-        if (
+        if (mergeRes.appended > 0) {
+          consecutiveEmptyBgSteps = 0;
+        } else if (
           hidden &&
           container.scrollTop !== prevScrollTop &&
-          mergeRes.appended === 0 &&
           !adapter.hasReachedBottom(container, this.doc).reached
         ) {
-          const curTop = container.scrollTop;
-          container.scrollTop = Math.max(0, curTop - 2);
-          container.scrollTop = curTop;
-          container.dispatchEvent(new Event('scroll', { bubbles: true }));
-          await waitForMutations(container, 1200, this);
-          await waitForDomQuiet(container, BACKGROUND_DOM_QUIET_MS, BACKGROUND_DOM_MAX_WAIT_MS, this);
-          this._check();
-          snapshot = adapter.extractMessages(this.doc);
-          mergeRes = mergeSnapshot(masterList, snapshot);
-          if (mergeRes.appended === 0) {
-            this.backgroundStallSteps++;
+          consecutiveEmptyBgSteps++;
+          // Only nudge when completely blank or stuck for 2+ consecutive steps (avoid stalling on single tall images)
+          if (snapshot.length === 0 || consecutiveEmptyBgSteps >= 2) {
+            const curTop = container.scrollTop;
+            container.scrollTop = Math.max(0, curTop - 2);
+            container.scrollTop = curTop;
+            container.dispatchEvent(new Event('scroll', { bubbles: true }));
+            if (typeof WheelEvent === 'function') {
+              try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true })); } catch (_) {}
+            }
+            await waitForMutations(container, 700, this);
+            await waitForDomQuiet(container, BACKGROUND_DOM_QUIET_MS, 1000, this);
+            this._check();
+            snapshot = adapter.extractMessages(this.doc);
+            mergeRes = mergeSnapshot(masterList, snapshot);
+            if (mergeRes.appended > 0) {
+              consecutiveEmptyBgSteps = 0;
+            } else if (snapshot.length === 0 || consecutiveEmptyBgSteps >= 3) {
+              this.backgroundStallSteps++;
+            }
           }
         }
 
@@ -1266,10 +1312,19 @@ export class ScanSession extends ScanController {
       adapter.resetSessionDates?.();
     }
 
-    const halfOffset = Math.max(0, Math.floor(container.clientHeight * 0.20));
-    container.scrollTop = halfOffset;
+    // Start at the very top so leading date separators are never skipped in Pass 2
+    container.scrollTop = 0;
     container.dispatchEvent(new Event('scroll', { bubbles: true }));
-    await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
+    const initHidden = isTabHidden(this.doc);
+    if (initHidden && typeof WheelEvent === 'function') {
+      try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true })); } catch (_) {}
+    }
+    await waitForDomQuiet(
+      container,
+      initHidden ? BACKGROUND_DOM_QUIET_MS : DOM_QUIET_MS,
+      initHidden ? BACKGROUND_DOM_MAX_WAIT_MS : DOM_MAX_WAIT_MS,
+      this
+    );
     this._check();
     if (this.finalized || phaseSignal?.aborted) {
       return { differencesCount: 0, recoveredCount: 0, details: [], durationMs: Date.now() - verifyStartedAt, aborted: true };
@@ -1288,12 +1343,21 @@ export class ScanSession extends ScanController {
       this._check();
       if (this.finalized || phaseSignal?.aborted) break;
 
+      const hidden = isTabHidden(this.doc);
       const prevTop = container.scrollTop;
       container.scrollTop = prevTop + step;
       container.dispatchEvent(new Event('scroll', { bubbles: true }));
+      if (hidden && typeof WheelEvent === 'function') {
+        try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: step, bubbles: true })); } catch (_) {}
+      }
       steps++;
 
-      await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
+      await waitForDomQuiet(
+        container,
+        hidden ? BACKGROUND_DOM_QUIET_MS : DOM_QUIET_MS,
+        hidden ? BACKGROUND_DOM_MAX_WAIT_MS : DOM_MAX_WAIT_MS,
+        this
+      );
       this._check();
       if (this.finalized || phaseSignal?.aborted) break;
 
@@ -1302,7 +1366,15 @@ export class ScanSession extends ScanController {
       if (res.overlap === 0 && snap.length > 0 && verifyList.length > 0 && container.scrollTop !== prevTop) {
         container.scrollTop = prevTop + Math.max(60, Math.floor(step * 0.5));
         container.dispatchEvent(new Event('scroll', { bubbles: true }));
-        await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
+        if (hidden && typeof WheelEvent === 'function') {
+          try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: Math.max(60, Math.floor(step * 0.5)), bubbles: true })); } catch (_) {}
+        }
+        await waitForDomQuiet(
+          container,
+          hidden ? BACKGROUND_DOM_QUIET_MS : DOM_QUIET_MS,
+          hidden ? BACKGROUND_DOM_MAX_WAIT_MS : DOM_MAX_WAIT_MS,
+          this
+        );
         this._check();
         const retrySnap = adapter.extractMessages(this.doc);
         const retryRes = mergeSnapshot(verifyList, retrySnap);
@@ -1470,6 +1542,19 @@ export class ScanSession extends ScanController {
           const runMs = new Date(runningDate).getTime();
           const curMs = d.getTime();
           if (curMs < runMs - 60000) {
+            if (msg.timestampSource === 'inferred' && msg.bubbleTime) {
+              const resolved = applyTimeToCalendarDate(runningDate, msg.bubbleTime, { rollForwardAfterMs: runMs });
+              const resDate = resolved ? new Date(resolved) : null;
+              if (resDate && isValidConversationDate(resDate) && resDate.getTime() >= runMs - 60000) {
+                msg.timestamp = resolved;
+                runningDate = resolved;
+                msg.timestampApproximate = !isWhatsApp;
+                if (isWhatsApp) msg.timestampApproximate = false;
+                delete msg.bubbleTime;
+                delete msg.timestampSource;
+                continue;
+              }
+            }
             dateOrderViolations.push({
               index: i,
               foundTimestamp: msg.timestamp,
@@ -1494,6 +1579,7 @@ export class ScanSession extends ScanController {
       }
       if (isWhatsApp) msg.timestampApproximate = false;
       if ('bubbleTime' in msg) delete msg.bubbleTime;
+      if ('timestampSource' in msg) delete msg.timestampSource;
     }
 
     const validDates = masterList
@@ -1629,7 +1715,10 @@ export class ScanSession extends ScanController {
 
     const uniqueRowsSeen = Math.max(auditSrc?.uniqueRowsSeen ?? auditSrc?.candidateRowsSeen ?? 0, masterList.length);
     const uniqueSeparators = auditSrc?.uniqueSeparators ?? auditSrc?.separatorsCount ?? 0;
-    const uniqueSystemRows = auditSrc?.uniqueSystemRows ?? auditSrc?.systemRowsCount ?? masterList.filter(m => m.type === 'system').length;
+    const uniqueSystemRows = Math.max(
+      auditSrc?.uniqueSystemRows ?? auditSrc?.systemRowsCount ?? 0,
+      masterList.filter(m => m.type === 'system').length
+    );
     const uniqueReplyLabels = auditSrc?.uniqueReplyLabels ?? auditSrc?.replyLabelsCount ?? 0;
     const uniqueNoiseRows = auditSrc?.uniqueNoiseRows ?? auditSrc?.noiseRowsCount ?? 0;
 

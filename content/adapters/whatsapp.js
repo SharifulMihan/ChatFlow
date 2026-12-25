@@ -720,29 +720,7 @@ export class WhatsAppAdapter extends BaseAdapter {
       orderedRows.push(el);
     };
 
-    // Walk [role="row"] in DOM order when present (captures date separators + system banners + messages)
-    try {
-      const roleRows = scope.querySelectorAll?.('[role="row"]') || [];
-      for (const el of roleRows) addIfNew(el);
-    } catch (_) {}
-
-    // Broader date separator discovery: also inspect direct children of [role="application"]
-    // or the common parent of [data-id] elements when [role="row"] is absent or has no separators
-    const hasRowSeparators = orderedRows.some(r => {
-      if (r.getAttribute?.('data-id') || r.querySelector?.('[data-id]')) return false;
-      const txt = (r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
-      return Boolean(txt && txt.length <= 40 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY'));
-    });
-
-    if (orderedRows.length === 0 || !hasRowSeparators) {
-      try {
-        const appEl = scope.querySelector?.('[role="application"]');
-        const appChildren = appEl?.children || [];
-        for (const ch of appChildren) addIfNew(ch);
-      } catch (_) {}
-    }
-
-    // Fallback/supplement: collect message rows directly
+    // 1. Collect message rows first, excluding nested [data-id] and anything in header/footer
     const msgRows = [];
     for (const sel of [this.selectors.messageRow.primary, ...this.selectors.messageRow.fallbacks]) {
       try {
@@ -752,6 +730,9 @@ export class WhatsAppAdapter extends BaseAdapter {
             if (el.parentElement && el.parentElement.closest && el.parentElement.closest('[data-id]')) {
               continue;
             }
+            if (el.closest && el.closest('#main header, #main footer')) {
+              continue;
+            }
             msgRows.push(el);
           }
           if (msgRows.length > 0) break;
@@ -759,13 +740,93 @@ export class WhatsAppAdapter extends BaseAdapter {
       } catch (_) {}
     }
 
-    if (msgRows.length > 0 && !orderedRows.some(r => !r.getAttribute?.('data-id') && !r.querySelector?.('[data-id]'))) {
+    // 2. Find Lowest Common Ancestor (listContainer) of msgRows inside #main and walk children in true DOM order
+    const mainEl = scope !== doc ? scope : null;
+    const appEl = scope.querySelector?.('[role="application"]') || null;
+    const countDataIds = (node) => {
+      if (!node) return 0;
+      let count = node.getAttribute?.('data-id') ? 1 : 0;
       try {
-        const parent = msgRows[0]?.parentElement;
-        if (parent?.children && parent.children.length > msgRows.length) {
-          for (const ch of parent.children) addIfNew(ch);
+        const inner = node.querySelectorAll?.('[data-id]') || [];
+        for (const el of inner) {
+          if (el === node) continue;
+          if (el.parentElement?.closest?.('[data-id]') && el.parentElement.closest('[data-id]') !== node) continue;
+          count++;
         }
       } catch (_) {}
+      return count;
+    };
+
+    const collectChildrenInOrder = (parent, depth = 0) => {
+      const children = parent?.children;
+      if (!children || children.length === 0) return;
+      for (const ch of children) {
+        if (!ch) continue;
+        if (ch.closest && ch.closest('#main header, #main footer')) continue;
+        if (depth < 3 && !ch.getAttribute?.('data-id') && countDataIds(ch) > 1 && ch.children && ch.children.length > 0) {
+          collectChildrenInOrder(ch, depth + 1);
+        } else {
+          addIfNew(ch);
+        }
+      }
+    };
+
+    let listContainer = null;
+    if (msgRows.length > 1) {
+      const firstAncestors = new Set();
+      let cur = msgRows[0].parentElement || null;
+      while (cur && cur !== doc && cur !== doc.body) {
+        firstAncestors.add(cur);
+        if (cur === mainEl || cur === appEl) break;
+        cur = cur.parentElement || null;
+      }
+      cur = msgRows[msgRows.length - 1].parentElement || null;
+      while (cur && cur !== doc && cur !== doc.body) {
+        if (firstAncestors.has(cur)) {
+          listContainer = cur;
+          break;
+        }
+        if (cur === mainEl || cur === appEl) break;
+        cur = cur.parentElement || null;
+      }
+    } else if (msgRows.length === 1) {
+      let cur = msgRows[0].parentElement || null;
+      while (cur && cur !== doc && cur !== doc.body) {
+        if (cur.children && cur.children.length > 1) {
+          listContainer = cur;
+          break;
+        }
+        if (cur === mainEl || cur === appEl) {
+          listContainer = cur;
+          break;
+        }
+        cur = cur.parentElement || null;
+      }
+    }
+
+    if (listContainer) {
+      collectChildrenInOrder(listContainer, 0);
+    }
+
+    // 3. Fallback: walk [role="row"] and [role="application"] children if listContainer produced nothing
+    if (orderedRows.length === 0) {
+      try {
+        const roleRows = scope.querySelectorAll?.('[role="row"]') || [];
+        for (const el of roleRows) addIfNew(el);
+      } catch (_) {}
+
+      const hasRowSeparators = orderedRows.some(r => {
+        if (r.getAttribute?.('data-id') || r.querySelector?.('[data-id]')) return false;
+        const txt = this._stripInvisible(r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
+        return Boolean(txt && txt.length <= 50 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY'));
+      });
+
+      if (orderedRows.length === 0 || !hasRowSeparators) {
+        try {
+          const appChildren = appEl?.children || [];
+          for (const ch of appChildren) addIfNew(ch);
+        } catch (_) {}
+      }
     }
 
     return { orderedRows, msgRows };
@@ -801,11 +862,13 @@ export class WhatsAppAdapter extends BaseAdapter {
     if (rawRect && rawRect.width > 100) {
       this._lastValidPaneRect = rawRect;
     }
+    const dateState = { current: this.activeDateSeparator };
     const context = {
       chatName: chatName && chatName !== 'WhatsApp chat' ? chatName : null,
       chatType,
       myName: profileName,
-      paneRect: (rawRect && rawRect.width > 100) ? rawRect : (this._lastValidPaneRect || null)
+      paneRect: (rawRect && rawRect.width > 100) ? rawRect : (this._lastValidPaneRect || null),
+      dateState
     };
 
     const messages = [];
@@ -820,14 +883,24 @@ export class WhatsAppAdapter extends BaseAdapter {
       if (el.classList?.contains?.('message-in') || el.classList?.contains?.('message-out')) return false;
       if (el.querySelector?.('.message-in, .message-out')) return false;
 
-      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      const txt = this._stripInvisible(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!txt) return false;
 
       // 1. Date separator pill (e.g. "Today", "Yesterday", "12/25/2026", "Monday")
-      if (txt.length <= 40 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY')) {
-        const parsed = parseDateSeparatorText(txt, this.detectedDateFormat || 'MDY', this.activeDateSeparator);
+      if (txt.length <= 50 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY')) {
+        const parsed = parseDateSeparatorText(txt, this.detectedDateFormat || 'MDY', null, new Date());
         if (parsed) {
-          this.activeDateSeparator = parsed;
+          dateState.current = parsed;
+          const prevDayStart = this.activeDateSeparator
+            ? new Date(
+                this.activeDateSeparator.getFullYear(),
+                this.activeDateSeparator.getMonth(),
+                this.activeDateSeparator.getDate()
+              ).getTime()
+            : -Infinity;
+          if (!this.activeDateSeparator || parsed.getTime() >= prevDayStart) {
+            this.activeDateSeparator = parsed;
+          }
         }
         const sepKey = `sep:${txt.toLowerCase()}`;
         this.auditSightings.separatorSightings++;
@@ -1253,21 +1326,28 @@ export class WhatsAppAdapter extends BaseAdapter {
     if (rawPreSender) {
       rawPreSender = this._stripLeadingTilde(rawPreSender);
     }
-    if (timestamp) {
-      // Track the real conversation date so subsequent media/document messages inherit it
-      this.activeDateSeparator = timestamp;
-    }
 
-    // Bubble time fallback when data-pre-plain-text is absent
+    // Track explicit vs inferred timestamps and keep bubbleTime on inferred/missing rows
     // NEVER fall back to new Date() (today) — defer undated leading rows to scanner.js _finalize
+    let timestampSource = null;
     let timestampApproximate = false;
     let bubbleTime = null;
-    if (!timestamp) {
+    if (timestamp) {
+      timestampSource = 'explicit';
+      if (context.dateState) {
+        context.dateState.current = timestamp;
+      }
+      if (!this.activeDateSeparator || timestamp.getTime() >= this.activeDateSeparator.getTime()) {
+        this.activeDateSeparator = timestamp;
+      }
+    } else {
       bubbleTime = this.extractBubbleTime(el, quoteEl);
-      if (bubbleTime && this.activeDateSeparator) {
-        const combined = parseDateSeparatorText(bubbleTime, this.detectedDateFormat || 'MDY', null, this.activeDateSeparator);
+      const refDate = context.dateState?.current || this.activeDateSeparator;
+      if (bubbleTime && refDate) {
+        const combined = parseDateSeparatorText(bubbleTime, this.detectedDateFormat || 'MDY', null, refDate);
         if (combined) {
           timestamp = combined;
+          timestampSource = 'inferred';
           timestampApproximate = false;
         }
       }
@@ -1358,8 +1438,9 @@ export class WhatsAppAdapter extends BaseAdapter {
       authorJid: authorJid || null,
       fingerprint,
       timestamp: timestamp ? timestamp.toISOString() : null,
+      timestampSource,
       timestampApproximate,
-      bubbleTime: (!timestamp && bubbleTime) ? bubbleTime : null,
+      bubbleTime: (timestampSource === 'explicit' ? null : bubbleTime),
       sender,
       senderRaw,
       text,
@@ -1418,18 +1499,26 @@ export class WhatsAppAdapter extends BaseAdapter {
         node = node.parentElement;
       }
 
-      // Check up to 2 levels of immediate non-quote children inside the bubble
+      // Check up to 4 levels of immediate non-quote/non-meta/non-reaction children inside the bubble
+      const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+      const isSkipChild = (node) => {
+        if (!node) return true;
+        if (quoteEl && this._isInside(node, quoteEl)) return true;
+        if (metaEl && this._isInside(node, metaEl)) return true;
+        if (node.getAttribute?.('data-testid') === 'reaction-bubble') return true;
+        return false;
+      };
       const queue = [];
       for (const ch of startBubble?.children || []) {
-        if (!quoteEl || !this._isInside(ch, quoteEl)) queue.push({ node: ch, depth: 1 });
+        if (!isSkipChild(ch)) queue.push({ node: ch, depth: 1 });
       }
       while (queue.length > 0) {
         const { node: cur, depth } = queue.shift();
         const col = parseColor(cur);
         if (col) return col;
-        if (depth < 2) {
+        if (depth < 4) {
           for (const ch of cur?.children || []) {
-            if (!quoteEl || !this._isInside(ch, quoteEl)) queue.push({ node: ch, depth: depth + 1 });
+            if (!isSkipChild(ch)) queue.push({ node: ch, depth: depth + 1 });
           }
         }
       }
@@ -1630,7 +1719,12 @@ export class WhatsAppAdapter extends BaseAdapter {
 
     // Image check: ignore avatars, small icons, and inline emoji <img>
     try {
-      const imgCandidates = el.querySelectorAll?.('img[src*="blob:"], [data-testid="image-thumb"], [class*="image-thumb"], [aria-label*="Open picture" i]') || [];
+      const imgCandidates = el.querySelectorAll?.(
+        'img[src*="blob:"], img[src^="data:image/"], img[src*="mmg.whatsapp.net"], ' +
+        '[data-testid="image-thumb"], [class*="image-thumb"], [data-testid="media-canvas"], ' +
+        '[data-testid*="image-viewer"], [aria-label*="Open picture" i], ' +
+        '[aria-label*="Open image" i], [aria-label*="Open photo" i]'
+      ) || [];
       for (const img of imgCandidates) {
         if (quoteEl && this._isInside(img, quoteEl)) continue;
         if ((img.tagName || '').toUpperCase() === 'IMG') {
@@ -1641,6 +1735,10 @@ export class WhatsAppAdapter extends BaseAdapter {
           const w = parseInt(img.getAttribute?.('width') || img.width || 0, 10);
           const h = parseInt(img.getAttribute?.('height') || img.height || 0, 10);
           if (w > 0 && h > 0 && w <= 44 && h <= 44) continue;
+          if (/^data:image\//i.test(src)) {
+            const isLargeDataImg = w > 48 || h > 48 || (w === 0 && h === 0 && src.length > 500);
+            if (!isLargeDataImg) continue;
+          }
         }
         return 'image';
       }
@@ -1785,7 +1883,10 @@ export class WhatsAppAdapter extends BaseAdapter {
       }
       case 'deleted': return 'This message was deleted';
       case 'system':
-        return this._stripInvisible(this._getNonQuoteText(el, quoteEl)).trim();
+        return this._stripInvisible(this._getNonQuoteText(el, quoteEl))
+          .replace(/\s+/g, ' ')
+          .replace(/\s+([.,!?;:])/g, '$1')
+          .trim();
       case 'text':
       default: {
         const excludeEls = [quoteEl, senderHeaderEl].filter(Boolean);

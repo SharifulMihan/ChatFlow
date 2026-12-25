@@ -1,16 +1,36 @@
 // AUTO-GENERATED from manifest.json and CHANGELOG.md by scripts/version-manager.js
 // Do not edit version numbers here by hand; update manifest.json or run npm run version:sync.
 
-export const APP_VERSION = "2.7.1";
-export const APP_VERSION_TAG = "v2.7.1";
-export const APP_DISPLAY_VERSION = "ChatFlow v2.7.1";
+export const APP_VERSION = "2.7.2";
+export const APP_VERSION_TAG = "v2.7.2";
+export const APP_DISPLAY_VERSION = "ChatFlow v2.7.2";
 export const RELEASE_DATE = "2026-12-25";
 export const RELEASE_HIGHLIGHTS = Object.freeze([
-  "Reliable background-tab scanning: Switch to other browser tabs while ChatFlow is scanning without throttled timers, stalled scroll loops, collapsed geometry, or lost results when returning.",
-  "Higher WhatsApp 2026 scan accuracy: Eliminated false date-order violations from undated leading documents, fixed modern video SVG icon text leaks, extracted real document filenames, recognized business contact cards, and tightened downward scroll coverage.",
-  "One-click direct download: Added a highlighted direct download button at the top of README.md kept automatically in sync by scripts/version-manager.js."
+  "Accurate WhatsApp group system notices: Modern WhatsApp 2026 notices (e.g., sharing message history, community joins, disappearing messages, admin changes, group calls/events) are now classified as System instead of creating a fake \"Contact\" participant.",
+  "True DOM-order date separators & smart inferred timestamps: Fixed date-separator discovery across nested wrappers and overlapping snapshots, eliminating false dateOrderViolations on inferred media/deleted message timestamps.",
+  "Faster, more reliable background-tab scanning: Detects unhydrated data:image/ thumbnails, recovers non-domId interior rows, avoids false stalls on single tall images, tunes background quiet timers, and starts Pass 2 at the true top (scrollTop = 0)."
 ]);
 export const CHANGELOG_SUMMARY = Object.freeze([
+  {
+    "version": "2.7.2",
+    "date": "2026-12-25",
+    "title": "",
+    "highlights": [
+      "Accurate WhatsApp group system notices: Modern WhatsApp 2026 notices (e.g., sharing message history, community joins, disappearing messages, admin changes, group calls/events) are now classified as System instead of creating a fake \"Contact\" participant.",
+      "True DOM-order date separators & smart inferred timestamps: Fixed date-separator discovery across nested wrappers and overlapping snapshots, eliminating false dateOrderViolations on inferred media/deleted message timestamps.",
+      "Faster, more reliable background-tab scanning: Detects unhydrated data:image/ thumbnails, recovers non-domId interior rows, avoids false stalls on single tall images, tunes background quiet timers, and starts Pass 2 at the true top (scrollTop = 0)."
+    ],
+    "sections": [
+      {
+        "heading": "Fixed",
+        "items": [
+          "WhatsApp 2026 Group System Patterns: Expanded LOCALIZED_SYSTEM_PATTERNS in content/selectors.js for message-history sharing, community/invite joins, disappearing messages, message timers, admin changes, description/settings changes, group calls, and events; normalized stray newlines and punctuation spacing in extractText() case 'system'; updated uniqueSystemRows to reflect Pass 2–recovered system rows.",
+          "True DOM-Order Date Separators & Inferred Timestamp Re-Resolution: Rewrote _collectOrderedMessageCandidates() in content/adapters/whatsapp.js to walk children of the message list's Lowest Common Ancestor in true DOM order; fixed inspectStandaloneRow() to strip invisible/bidi chars, allow up to 50 chars, and parse with lastDate = null; added timestampSource ('explicit' | 'inferred') and retained bubbleTime for mergeRowMetadata() upgrades and _finalize() calendar-date re-resolution in content/scanner.js.",
+          "Background-Tab Image Detection, Interior Recovery & Timing: Extended detectMediaType() to detect unhydrated data:image/ (>500 chars / >48px), mmg.whatsapp.net, [data-testid=\"media-canvas\"], and [data-testid*=\"image-viewer\"] images; deepened getBubbleColor() BFS from depth 2 to 4; extended mergeSnapshot() Pass 2 to recover non-domId interior rows between matched anchors; tuned BACKGROUND_DOM_QUIET_MS (350ms) / BACKGROUND_DOM_MAX_WAIT_MS (1400ms), added synthetic WheelEvent nudges, guarded against single tall-image empty steps, and started Pass 2 at scrollTop = 0."
+        ]
+      }
+    ]
+  },
   {
     "version": "2.7.1",
     "date": "2026-12-25",
@@ -376,53 +396,6 @@ export const CHANGELOG_SUMMARY = Object.freeze([
         "items": [
           "Selector Health Check: Added in Settings tab with a \"Run Check\" button verifying scrollContainer, chatHeader, and messageRows selectors in real-time.",
           "Debug Logging Toggle: Configurable setting logging phase transitions, scroll metrics, and top/bottom detection reasons."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "2.1.0",
-    "date": "",
-    "title": "Automatic Platform Themes & \"Scan From Here\" Early Finalization",
-    "highlights": [
-      "Zero-Action Theme Switching: Side panel automatically adapts its entire accent theme to the active messenger:",
-      "WhatsApp: Emerald Green primary #2DB87A, hover #27A56D, highlight card #1F6F4F.",
-      "Messenger: Royal Blue primary #2F80ED, hover #2570D6, highlight card #1B4A8F.",
-      "Neutral/Unsupported: Calm slate green #4E7D6B with neutral highlight card #2A3E37."
-    ],
-    "sections": [
-      {
-        "heading": "1. Automatic Platform Theme (Green for WhatsApp, Blue for Messenger)",
-        "items": [
-          "Zero-Action Theme Switching: Side panel automatically adapts its entire accent theme to the active messenger:",
-          "WhatsApp: Emerald Green primary #2DB87A, hover #27A56D, highlight card #1F6F4F.",
-          "Messenger: Royal Blue primary #2F80ED, hover #2570D6, highlight card #1B4A8F.",
-          "Neutral/Unsupported: Calm slate green #4E7D6B with neutral highlight card #2A3E37.",
-          "CSS Architecture: Implemented via data-platform=\"whatsapp|messenger|neutral\" on root without duplicate CSS. Backgrounds, rail, and card dark slates remain identical so only the accents change.",
-          "Accented Components: Primary buttons, active rail navigation item, toggles, progress bars, weekday peak bar, participant distribution bars, platform badges, focus rings, and toasts all dynamically adopt the platform accent.",
-          "Dynamic Logo & Toolbar Icon:",
-          "The side panel SVG logo mark adopts the platform accent via var(--primary) and var(--primary-dark).",
-          "The browser toolbar icon dynamically switches via chrome.action.setIcon (16, 32, 48, 128 px sets for green, blue, and neutral).",
-          "Tab & URL Synchronization: Listens to chrome.tabs.onActivated and chrome.tabs.onUpdated in both the background service worker and side panel controller for instantaneous switching upon tab switch or navigation without page reloads.",
-          "Motion & Accessibility: 200ms smooth transition between platform themes; strictly respects prefers-reduced-motion.",
-          "Word Exporter Styling: .docx document headers and outgoing sender highlights dynamically use matching emerald or royal blue palette."
-        ]
-      },
-      {
-        "heading": "2. \"Scan From Here\" Early Finalization & Stall Detection",
-        "items": [
-          "\"Scan From Here\" Button: Added next to \"Cancel\" in the scanning state.",
-          "Cancel = abort and discard scan data.",
-          "\"Scan from here\" = stop waiting for older messages, retain all captured history, finish the current visible sweep down to the latest message, sort chronologically, and proceed directly to dashboard analytics and exports.",
-          "Sub-Second Responsiveness: The scan controller evaluates ctrl.finalized and ctrl.cancelled flags at every await point (after each scroll, delay, mutation, and auto-click) for sub-second reaction.",
-          "10-Second Stall Auto-Detection:",
-          "If message count does not grow for ~10 seconds, displays an inline warning: *\"Old messages aren't loading. You can continue with the messages loaded so far.\"*",
-          "Automatically pulses and highlights the \"Scan from here\" button as the recommended action.",
-          "Strict Safety Rule & Localized Prompts:",
-          "The extension remains strictly read-only except for the single permitted click on WhatsApp's phone-sync prompt.",
-          "Localized prompt matching in English (*\"Click here to get older messages from your phone\"*) and Bengali (*\"আপনার ফোন থেকে পুরানো মেসেজ পেতে এখানে ক্লিক করুন\"* / *\"পুরোনো মেসেজ\"*), plus international variants.",
-          "Throttled prompt auto-retrying: maximum 3 clicks per stall with 2.5-second cooldown delays.",
-          "Messenger infinite scroll remains entirely click-free."
         ]
       }
     ]

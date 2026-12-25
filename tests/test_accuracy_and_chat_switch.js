@@ -190,8 +190,8 @@ function matchesSimpleSelector(el, raw) {
     s = s.replace(idMatch[0], '');
   }
 
-  // Attribute selectors [attr], [attr="val"], [attr*="val"]
-  const attrRe = /\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)"(?:\s+i)?)?\]/gi;
+  // Attribute selectors [attr], [attr="val"], [attr*="val"], [attr^="val"]
+  const attrRe = /\[([a-zA-Z0-9_-]+)(?:([*^]?=)"([^"]*)"(?:\s+i)?)?\]/gi;
   let am;
   while ((am = attrRe.exec(s)) !== null) {
     const [, attrName, op, val] = am;
@@ -202,6 +202,8 @@ function matchesSimpleSelector(el, raw) {
       if (!am[0].toLowerCase().includes(' i]') && actual !== val) return false;
     } else if (op === '*=') {
       if (!actual.toLowerCase().includes(val.toLowerCase())) return false;
+    } else if (op === '^=') {
+      if (!actual.toLowerCase().startsWith(val.toLowerCase())) return false;
     }
   }
   s = s.replace(attrRe, '');
@@ -1148,6 +1150,242 @@ test('WhatsAppAdapter caches _lastValidPaneRect when background pane rect collap
   const hiddenMsgs = wa.extractMessages(doc);
   assert.strictEqual(hiddenMsgs[0].dirVotes.geometry, false, 'Must keep geometry vote using cached _lastValidPaneRect');
   assert.strictEqual(hiddenMsgs[1].dirVotes.geometry, true, 'Must keep geometry vote using cached _lastValidPaneRect');
+});
+
+console.log('\n=== 9. WhatsApp Group Debug Report v2.7.0 Regressions ===');
+
+test('group message-history system notice classified as system (not Contact) and added notice whitespace normalized', () => {
+  const sysHistoryRow = makeNode('div', {
+    attrs: { 'data-id': 'false_120363999@g.us_HIST1_123@lid' },
+    children: [
+      makeNode('span', { text: 'Aiman sent Sadik message history that started on 12/20/2026' })
+    ]
+  });
+  const sysAddedRow = makeNode('div', {
+    attrs: { 'data-id': 'false_120363999@g.us_ADD1_123@lid' },
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'system-message-container' },
+        text: 'Aiman\n added \nSadik\n. View members'
+      })
+    ]
+  });
+  const app = makeNode('div', {
+    attrs: { role: 'application' },
+    children: [sysAddedRow, sysHistoryRow]
+  });
+  const main = makeNode('div', { attrs: { id: 'main' }, children: [app] });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  const msgs = wa.extractMessages(doc);
+  assert.strictEqual(msgs.length, 2);
+  assert.strictEqual(msgs[0].type, 'system');
+  assert.strictEqual(msgs[0].sender, 'System');
+  assert.strictEqual(msgs[0].text, 'Aiman added Sadik. View members');
+  assert.strictEqual(msgs[1].type, 'system');
+  assert.strictEqual(msgs[1].sender, 'System');
+});
+
+test('unhydrated background-tab data:image/jpeg (>500 chars) detected as image instead of dropped', () => {
+  const bigDataUri = 'data:image/jpeg;base64,' + 'A'.repeat(600);
+  const imgRow = makeNode('div', {
+    attrs: { 'data-id': 'false_120363999@g.us_IMG1_456@lid' },
+    classes: ['message-in'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('img', { attrs: { src: bigDataUri } }),
+          makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, text: '10:33 PM' })
+        ]
+      })
+    ]
+  });
+  const app = makeNode('div', { attrs: { role: 'application' }, children: [imgRow] });
+  const main = makeNode('div', { attrs: { id: 'main' }, children: [app] });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  const msgs = wa.extractMessages(doc);
+  assert.strictEqual(msgs.length, 1);
+  assert.strictEqual(msgs[0].type, 'image');
+  assert.strictEqual(msgs[0].text, '[image]');
+});
+
+test('DOM-order date separators parsed before wrapper-nested [role="row"] messages and survive overlapping snapshots', () => {
+  const sep1 = makeNode('div', { text: '12/21/2026' });
+  const m1 = makeNode('div', {
+    attrs: { role: 'row' },
+    children: [
+      makeNode('div', {
+        attrs: { 'data-id': 'false_120363999@g.us_M1_111@lid' },
+        classes: ['message-in'],
+        children: [
+          makeNode('div', {
+            attrs: { 'data-pre-plain-text': '[10:00 PM, 12/21/2026] Aiman: ' },
+            children: [makeNode('span', { classes: ['selectable-text'], text: 'msg day 1' })]
+          })
+        ]
+      })
+    ]
+  });
+  const sep2 = makeNode('div', { text: '12/22/2026' });
+  const m2 = makeNode('div', {
+    attrs: { role: 'row' },
+    children: [
+      makeNode('div', {
+        attrs: { 'data-id': 'false_120363999@g.us_M2_111@lid' },
+        classes: ['message-in'],
+        children: [
+          makeNode('div', {
+            attrs: { 'data-testid': 'msg-meta' },
+            text: '10:33 PM'
+          }),
+          makeNode('img', { attrs: { src: 'blob:https://web.whatsapp.com/abc', width: '200', height: '200' } })
+        ]
+      })
+    ]
+  });
+  const wrapper = makeNode('div', { children: [sep1, m1, sep2, m2] });
+  const app = makeNode('div', { attrs: { role: 'application' }, children: [wrapper] });
+  const main = makeNode('div', { attrs: { id: 'main' }, children: [app] });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  const snap1 = wa.extractMessages(doc);
+  assert.strictEqual(snap1.length, 2);
+  assert.strictEqual(new Date(snap1[1].timestamp).getDate(), 22, 'Image after 12/22/2026 separator must get Dec 22');
+  assert.strictEqual(snap1[1].timestampSource, 'inferred');
+  assert.strictEqual(snap1[1].bubbleTime, '10:33 PM');
+
+  // Overlapping re-scan must still count separators cleanly without rejecting same-day separator
+  const snap2 = wa.extractMessages(doc);
+  const audit = wa.getAuditSnapshot();
+  assert.strictEqual(audit.uniqueSeparators, 2);
+  assert.ok(audit.selectorHits.separator >= 2);
+  assert.strictEqual(new Date(snap2[1].timestamp).getDate(), 22);
+});
+
+test('inferred bubble-time re-resolution prevents false dateOrderViolations and strips temp fields', () => {
+  const session = new ScanSession(() => {}, {
+    adapter: { name: 'WhatsApp', rejectedSeparatorsCount: 0 }
+  });
+  session.chatName = 'Group';
+  session.chatType = 'group';
+  session.beginningReached = true;
+
+  const masterList = [
+    {
+      id: 'm1', domId: 'false_1@g.us_1_a', type: 'text', text: 'earlier', sender: 'Aiman', isMe: false,
+      timestamp: new Date(2026, 11, 22, 22, 31, 0).toISOString(), timestampSource: 'explicit', bubbleTime: null
+    },
+    {
+      id: 'm2', domId: 'false_1@g.us_2_a', type: 'image', text: '[image]', sender: 'Aiman', isMe: false,
+      timestamp: new Date(2026, 11, 21, 22, 33, 0).toISOString(), timestampSource: 'inferred', bubbleTime: '10:33 PM'
+    },
+    {
+      id: 'm3', domId: 'false_1@g.us_3_a', type: 'text', text: 'later', sender: 'Aiman', isMe: false,
+      timestamp: new Date(2026, 11, 22, 22, 41, 0).toISOString(), timestampSource: 'explicit', bubbleTime: null
+    },
+    {
+      id: 'm4', domId: 'false_1@g.us_4_a', type: 'deleted', text: 'This message was deleted', sender: 'Aiman', isMe: false,
+      timestamp: new Date(2026, 11, 21, 23, 39, 0).toISOString(), timestampSource: 'inferred', bubbleTime: '11:39 PM'
+    }
+  ];
+
+  const res = session._finalize(masterList, {
+    overlapMergesCount: 1,
+    noOverlapEventsCount: 0,
+    isWhatsApp: true
+  });
+
+  assert.strictEqual(res.integrity.audit.dateOrderViolations.length, 0, 'Must re-resolve inferred bubbleTime instead of flagging violation');
+  const d2 = new Date(res.messages[1].timestamp);
+  const d4 = new Date(res.messages[3].timestamp);
+  assert.strictEqual(d2.getDate(), 22);
+  assert.strictEqual(d2.getHours(), 22);
+  assert.strictEqual(d2.getMinutes(), 33);
+  assert.strictEqual(d4.getDate(), 22);
+  assert.strictEqual(d4.getHours(), 23);
+  assert.strictEqual(d4.getMinutes(), 39);
+  for (const m of res.messages) {
+    assert.strictEqual('bubbleTime' in m, false);
+    assert.strictEqual('timestampSource' in m, false);
+  }
+});
+
+test('background-tab Pass 1 does not trigger backgroundStallSteps on a single tall-image empty step', async () => {
+  let stepCount = 0;
+  const container = {
+    _top: 0,
+    scrollHeight: 1100,
+    clientHeight: 500,
+    get scrollTop() { return this._top; },
+    set scrollTop(v) {
+      this._top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight));
+    },
+    dispatchEvent() {}
+  };
+  const fakeDoc = {
+    hidden: true,
+    body: container,
+    querySelector: () => container,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const r1 = { id: 't1', domId: 't1', type: 'text', text: 'top', sender: 'A', isMe: false, timestamp: '2026-12-22T10:00:00.000Z' };
+  const r2 = { id: 't2', domId: 't2', type: 'image', text: '[image]', sender: 'A', isMe: false, timestamp: '2026-12-22T10:01:00.000Z' };
+  const r3 = { id: 't3', domId: 't3', type: 'text', text: 'bottom', sender: 'Me', isMe: true, timestamp: '2026-12-22T10:02:00.000Z' };
+  const adapter = {
+    name: 'WhatsApp',
+    resetSessionDates() {},
+    resetAuditStats() {},
+    getChatName: () => 'TallImageBg',
+    detectChatType: () => 'one-to-one',
+    detectMyProfileName: () => 'Me',
+    hasReachedBottom: (c) => ({ reached: c.scrollTop + c.clientHeight >= c.scrollHeight - 6 }),
+    extractMessages: () => {
+      stepCount++;
+      // Step 2 (first downward scroll over tall image) returns same overlap [r1, r2] (0 appended)
+      if (stepCount <= 2) return [{ ...r1 }, { ...r2 }];
+      return [{ ...r1 }, { ...r2 }, { ...r3 }];
+    }
+  };
+  const prevMO = globalThis.MutationObserver;
+  const prevEv = globalThis.Event;
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.Event = globalThis.Event || class {};
+
+  try {
+    const session = new ScanSession(() => {}, {
+      adapter,
+      container,
+      doc: fakeDoc,
+      sleep: async () => {}
+    });
+    session.state = 'ready';
+    session.beginningReached = true;
+    const res = await session.startReading({});
+    assert.strictEqual(res.integrity.audit.backgroundStallSteps, 0, 'Single tall-image overlap step must not increment backgroundStallSteps');
+    assert.strictEqual(res.messages.length, 3);
+  } finally {
+    globalThis.MutationObserver = prevMO;
+    globalThis.Event = prevEv;
+  }
 });
 
 (async () => {

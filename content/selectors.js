@@ -1114,7 +1114,19 @@ export const LOCALIZED_SYSTEM_PATTERNS = [
   /pinned\s+a\s+message/i,
   /security\s+code\s+changed/i,
   /missed\s+(?:voice|video)\s+call/i,
-  /মিসড\s+(?:ভয়েস|ভিডিও)\s+কল/i
+  /মিসড\s+(?:ভয়েস|ভিডিও)\s+কল/i,
+  /sent\s+.+\s+message\s+history\b/i,
+  /shared\s+(?:recent\s+)?message\s+history\b/i,
+  /message\s+history\s+(?:that\s+started|was\s+shared|is\s+now)/i,
+  /joined\s+(?:from\s+the\s+community|via\s+invite)/i,
+  /turned\s+(?:on|off)\s+disappearing\s+messages/i,
+  /updated\s+the\s+message\s+timer/i,
+  /\b(?:is|are)\s+now\s+an?\s+admin\b/i,
+  /\bno\s+longer\s+an?\s+admin\b/i,
+  /changed\s+(?:the\s+group\s+description|this\s+group's\s+settings)/i,
+  /deleted\s+the\s+group\s+description/i,
+  /started\s+a\s+(?:group\s+)?(?:voice|video)\s+call/i,
+  /created\s+a\s+(?:group\s+)?event/i
 ];
 
 /**
