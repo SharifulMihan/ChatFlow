@@ -319,20 +319,65 @@ if (IS_SERVICE_WORKER_CONTEXT && chrome.tabs?.onRemoved) {
   });
 }
 
+export function handleKeepAlivePort(port) {
+  if (!port || port.name !== 'chatflow-scan-keepalive') return;
+  const timers = new Map();
+
+  port.onMessage?.addListener?.((msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'PING') {
+      try { port.postMessage({ type: 'PONG' }); } catch (_) {}
+      return;
+    }
+    if (msg.type === 'SLEEP' && msg.id != null) {
+      const delay = Math.min(30000, Math.max(0, Number(msg.ms) || 0));
+      if (timers.has(msg.id)) {
+        clearTimeout(timers.get(msg.id));
+        timers.delete(msg.id);
+      }
+      const t = setTimeout(() => {
+        timers.delete(msg.id);
+        try { port.postMessage({ type: 'SLEEP_DONE', id: msg.id }); } catch (_) {}
+      }, delay);
+      timers.set(msg.id, t);
+      return;
+    }
+    if (msg.type === 'CANCEL_SLEEP' && msg.id != null) {
+      if (timers.has(msg.id)) {
+        clearTimeout(timers.get(msg.id));
+        timers.delete(msg.id);
+      }
+    }
+  });
+
+  port.onDisconnect?.addListener?.(() => {
+    for (const t of timers.values()) clearTimeout(t);
+    timers.clear();
+  });
+}
+
+if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onConnect) {
+  chrome.runtime.onConnect.addListener(handleKeepAlivePort);
+}
+
 // ─── Message Router ──────────────────────────────────────────────────────────
 
 if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg?.type) {
       case 'SCAN_PROGRESS':
+      case 'SCAN_FINISHED':
       case 'CHAT_CHANGED':
         // Direct runtime messages from content scripts already reach the open side panel.
         sendResponse({ ok: true });
         break;
 
-      case 'SCAN_COMPLETE':
-        handleScanComplete(msg.payload, sendResponse);
+      case 'SCAN_COMPLETE': {
+        const tabId = msg.payload?.tabId ?? _sender?.tab?.id ?? null;
+        const payload = tabId != null ? { ...(msg.payload || {}), tabId } : msg.payload;
+        handleScanComplete(payload, sendResponse);
         return true;
+      }
 
       case 'CLEAR_SESSION': {
         const tabId = msg.tabId ?? _sender?.tab?.id ?? null;

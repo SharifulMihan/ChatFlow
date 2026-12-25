@@ -17,6 +17,110 @@
   // Active scan session (persists between "Ready to scan" and "Start scan")
   let session = null;
   let scannerModule = null;
+  let lastProgressSnapshot = null;
+  let lastReadySnapshot = null;
+  let lastCompletedPayload = null;
+
+  // Keepalive port to MV3 Service Worker for unthrottled timers while tab is hidden
+  let keepAlivePort = null;
+  let keepAliveRefCount = 0;
+  let nextSleepId = 1;
+  const pendingSleeps = new Map();
+
+  function settlePendingSleep(id) {
+    const entry = pendingSleeps.get(id);
+    if (!entry) return;
+    pendingSleeps.delete(id);
+    if (entry.fallbackTimer) clearTimeout(entry.fallbackTimer);
+    if (entry.sig && entry.onAbort && typeof entry.sig.removeEventListener === 'function') {
+      try { entry.sig.removeEventListener('abort', entry.onAbort); } catch (_) {}
+    }
+    entry.resolve();
+  }
+
+  function acquireKeepAlivePort() {
+    keepAliveRefCount++;
+    if (keepAlivePort) return keepAlivePort;
+    try {
+      if (typeof chrome === 'undefined' || typeof chrome.runtime?.connect !== 'function') return null;
+      const port = chrome.runtime.connect({ name: 'chatflow-scan-keepalive' });
+      port.onMessage?.addListener?.((msg) => {
+        if (msg?.type === 'SLEEP_DONE' && msg.id != null) {
+          settlePendingSleep(msg.id);
+        }
+      });
+      port.onDisconnect?.addListener?.(() => {
+        if (keepAlivePort === port) keepAlivePort = null;
+        for (const id of Array.from(pendingSleeps.keys())) {
+          settlePendingSleep(id);
+        }
+      });
+      keepAlivePort = port;
+      return port;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function releaseKeepAlivePort() {
+    keepAliveRefCount = Math.max(0, keepAliveRefCount - 1);
+    if (keepAliveRefCount > 0 || !keepAlivePort) return;
+    const port = keepAlivePort;
+    keepAlivePort = null;
+    try { port.disconnect(); } catch (_) {}
+    for (const id of Array.from(pendingSleeps.keys())) {
+      settlePendingSleep(id);
+    }
+  }
+
+  function backgroundAwareSleep(ms, signal = null, ctrl = null) {
+    const sig = signal || ctrl?.signal || null;
+    if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
+      return Promise.resolve();
+    }
+    const delay = Math.max(0, Number(ms) || 0);
+    const isHidden = typeof document !== 'undefined' && document.hidden === true;
+
+    if (!isHidden || !keepAlivePort) {
+      return new Promise(resolve => {
+        let done = false;
+        let timer = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (timer) clearTimeout(timer);
+          if (sig && typeof sig.removeEventListener === 'function') {
+            try { sig.removeEventListener('abort', finish); } catch (_) {}
+          }
+          resolve();
+        };
+        if (sig && typeof sig.addEventListener === 'function') {
+          try { sig.addEventListener('abort', finish, { once: true }); } catch (_) {}
+        }
+        timer = setTimeout(finish, delay);
+        if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) finish();
+      });
+    }
+
+    return new Promise(resolve => {
+      const id = nextSleepId++;
+      const onAbort = () => {
+        try { keepAlivePort?.postMessage?.({ type: 'CANCEL_SLEEP', id }); } catch (_) {}
+        settlePendingSleep(id);
+      };
+      const fallbackTimer = setTimeout(() => settlePendingSleep(id), Math.max(delay + 5000, 15000));
+      pendingSleeps.set(id, { resolve, fallbackTimer, sig, onAbort });
+      if (sig && typeof sig.addEventListener === 'function') {
+        try { sig.addEventListener('abort', onAbort, { once: true }); } catch (_) {}
+      }
+      try {
+        keepAlivePort.postMessage({ type: 'SLEEP', id, ms: delay });
+      } catch (_) {
+        settlePendingSleep(id);
+      }
+      if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) onAbort();
+    });
+  }
 
   const BUSY_STATES = new Set(['loading', 'reading', 'verifying', 'preparing']);
 
@@ -47,7 +151,22 @@
   }
 
   function sendProgress(payload) {
+    lastProgressSnapshot = payload;
+    if (payload?.phase === 'ready') {
+      lastReadySnapshot = payload;
+    }
     chrome.runtime.sendMessage({ type: 'SCAN_PROGRESS', payload }).catch(() => {});
+  }
+
+  async function persistAndBroadcastResult(result) {
+    lastCompletedPayload = result;
+    lastProgressSnapshot = { phase: 'done', count: result?.messages?.length || 0 };
+    try {
+      await chrome.runtime.sendMessage({ type: 'SCAN_COMPLETE', payload: result }).catch(() => {});
+    } catch (_) {}
+    try {
+      chrome.runtime.sendMessage({ type: 'SCAN_FINISHED', payload: result }).catch(() => {});
+    } catch (_) {}
   }
 
   function discardSession() {
@@ -55,6 +174,9 @@
       try { session.cancel(); } catch (_) {}
     }
     session = null;
+    lastProgressSnapshot = null;
+    lastReadySnapshot = null;
+    lastCompletedPayload = null;
   }
 
   // ─── Message Router ──────────────────────────────────────────────────────────
@@ -115,7 +237,20 @@
         break;
 
       case 'SESSION_STATUS':
-        sendResponse({ ok: true, version: getContentScriptVersion(), state: session ? session.state : 'none', url: location.origin });
+        sendResponse({
+          ok: true,
+          version: getContentScriptVersion(),
+          state: session ? session.state : 'none',
+          url: location.origin,
+          snapshot: lastProgressSnapshot,
+          readySnapshot: lastReadySnapshot,
+          hasCompletedResult: Boolean(lastCompletedPayload),
+          completedChatName: lastCompletedPayload?.chatName || ''
+        });
+        break;
+
+      case 'GET_LAST_RESULT':
+        sendResponse({ ok: true, payload: lastCompletedPayload });
         break;
 
       case 'SET_DEBUG':
@@ -156,13 +291,15 @@
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
   async function handleLoadHistory(sendResponse, options = {}) {
+    acquireKeepAlivePort();
     try {
       if (typeof options.debug === 'boolean') {
         try { window.__CHATFLOW_DEBUG__ = options.debug; } catch (_) {}
       }
+      lastCompletedPayload = null;
       const mod = await loadScanner();
       if (!session || session.cancelled || session.state === 'done') {
-        session = mod.createSession(sendProgress);
+        session = mod.createSession(sendProgress, { sleep: backgroundAwareSleep });
       }
       if (BUSY_STATES.has(session.state)) {
         if (session.state === 'loading') {
@@ -174,13 +311,32 @@
       }
       const mySession = session;
       const info = await mySession.loadHistory(options);
-      sendResponse({
-        ok: true,
-        state: 'ready',
+      lastReadySnapshot = {
         ...info,
         chatName: mySession.chatName,
         platform: mySession.adapter?.name,
         detectedMyName: info.detectedMyName || mySession.profileName || null
+      };
+
+      // If autoStart is enabled and full history was reached, immediately run Phase 2+3 inside content script
+      if (options.autoStart && info.beginningReached && !options.isLoadMore) {
+        const result = await mySession.startReading(options);
+        session = null;
+        await persistAndBroadcastResult(result);
+        sendResponse({
+          ok: true,
+          state: 'done',
+          autoStarted: true,
+          payload: result,
+          alreadySaved: true
+        });
+        return;
+      }
+
+      sendResponse({
+        ok: true,
+        state: 'ready',
+        ...lastReadySnapshot
       });
     } catch (err) {
       if (err.message === 'CANCELLED') {
@@ -188,6 +344,8 @@
       } else {
         sendResponse({ ok: false, error: err.message });
       }
+    } finally {
+      releaseKeepAlivePort();
     }
   }
 
@@ -195,33 +353,39 @@
     try {
       if (session) {
         const snap = session.stopLoading();
-        sendResponse({
-          ok: true,
-          status: 'phase1_stopped',
-          state: 'ready',
+        lastReadySnapshot = {
           ...snap,
           chatName: session.chatName,
           platform: session.adapter?.name,
           detectedMyName: snap.detectedMyName || session.profileName || null
+        };
+        sendResponse({
+          ok: true,
+          status: 'phase1_stopped',
+          state: 'ready',
+          ...lastReadySnapshot
         });
         return;
       }
       // If STOP_LOADING arrived when no active session existed, create a passive ready session
       const mod = await loadScanner();
-      session = mod.createSession(sendProgress);
+      session = mod.createSession(sendProgress, { sleep: backgroundAwareSleep });
       session._init();
       session.beginningReached = false;
       session.endReason = 'user_stop';
       session._enterReady();
       const readySnap = session.readySnapshot();
-      sendResponse({
-        ok: true,
-        status: 'phase1_stopped',
-        state: 'ready',
+      lastReadySnapshot = {
         ...readySnap,
         chatName: session.chatName,
         platform: session.adapter?.name,
         detectedMyName: readySnap.detectedMyName || session.profileName || null
+      };
+      sendResponse({
+        ok: true,
+        status: 'phase1_stopped',
+        state: 'ready',
+        ...lastReadySnapshot
       });
     } catch (err) {
       sendResponse({
@@ -237,10 +401,11 @@
   }
 
   async function handleStartReading(options, sendResponse) {
+    acquireKeepAlivePort();
     try {
       const mod = await loadScanner();
       if (!session || session.cancelled) {
-        session = mod.createSession(sendProgress);
+        session = mod.createSession(sendProgress, { sleep: backgroundAwareSleep });
         session._init();
         session.beginningReached = false;
         session.endReason = 'user_stop';
@@ -252,7 +417,8 @@
       const mySession = session;
       const result = await mySession.startReading(options);
       session = null;
-      sendResponse({ ok: true, payload: result });
+      await persistAndBroadcastResult(result);
+      sendResponse({ ok: true, payload: result, alreadySaved: true });
     } catch (err) {
       session = null;
       if (err.message === 'CANCELLED') {
@@ -260,20 +426,24 @@
       } else {
         sendResponse({ ok: false, error: err.message });
       }
+    } finally {
+      releaseKeepAlivePort();
     }
   }
 
   async function handleLegacyStartScan(options, sendResponse) {
+    acquireKeepAlivePort();
     try {
       const mod = await loadScanner();
       if (!session || session.cancelled || session.state === 'done') {
-        session = mod.createSession(sendProgress);
+        session = mod.createSession(sendProgress, { sleep: backgroundAwareSleep });
       }
       const mySession = session;
       await mySession.loadHistory();
       const result = await mySession.startReading(options);
       session = null;
-      sendResponse({ ok: true, payload: result });
+      await persistAndBroadcastResult(result);
+      sendResponse({ ok: true, payload: result, alreadySaved: true });
     } catch (err) {
       session = null;
       if (err.message === 'CANCELLED') {
@@ -281,6 +451,8 @@
       } else {
         sendResponse({ ok: false, error: err.message });
       }
+    } finally {
+      releaseKeepAlivePort();
     }
   }
 
@@ -306,17 +478,19 @@
   }
 
   async function handleVerifyNow(payload, sendResponse) {
+    acquireKeepAlivePort();
     try {
       const mod = await loadScanner();
       if (session && BUSY_STATES.has(session.state)) {
         sendResponse({ ok: false, error: 'A scan step is already running.' });
         return;
       }
-      session = mod.createSession(sendProgress);
+      session = mod.createSession(sendProgress, { sleep: backgroundAwareSleep });
       const mySession = session;
       const result = await mySession.runOnDemandVerification(payload);
       session = null;
-      sendResponse({ ok: true, payload: result });
+      await persistAndBroadcastResult(result);
+      sendResponse({ ok: true, payload: result, alreadySaved: true });
     } catch (err) {
       session = null;
       if (err.message === 'CANCELLED') {
@@ -324,6 +498,8 @@
       } else {
         sendResponse({ ok: false, error: err?.message || 'Verification failed' });
       }
+    } finally {
+      releaseKeepAlivePort();
     }
   }
 

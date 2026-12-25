@@ -28,10 +28,19 @@ import {
 // ─── Constants ──────────────────────────────────────────────────────────────
 
 const DOWNWARD_STEP_RATIO = 0.60;      // Step size ~60% of container clientHeight (~40% overlap)
+const WHATSAPP_DOWNWARD_STEP_RATIO = 0.45; // Tighter step (~55% overlap) for tall WhatsApp document/media stacks
 const VERIFY_STEP_RATIO = 0.30;        // Pass 2 verification step size (30% of clientHeight)
 const DOM_QUIET_MS = 300;              // Required ms of no DOM mutations before reading
 const DOM_MAX_WAIT_MS = 1500;          // Ceiling on DOM settle wait
 const MUTATION_WAIT_MS = 1200;         // Max ms to wait for MutationObserver in Phase 1
+export const BACKGROUND_STALL_MS = 30000;        // Relaxed stall timeout while tab is hidden
+export const BACKGROUND_DOM_QUIET_MS = 600;      // Longer quiet window while virtualizer hydrates offscreen
+export const BACKGROUND_DOM_MAX_WAIT_MS = 2500;  // Longer max settle wait in background tab
+export const BACKGROUND_MUTATION_WAIT_MS = 2200; // Longer mutation wait in Phase 1 when hidden
+
+function isTabHidden(doc = (typeof document !== 'undefined' ? document : null)) {
+  return Boolean(doc && doc.hidden === true);
+}
 
 // ─── Debug Logger ────────────────────────────────────────────────────────────
 
@@ -85,7 +94,8 @@ export function shouldRunSmartVerification({
   orphanRepliesCount = 0,
   directionLowConfidence = false,
   dateOrderViolationsCount = 0,
-  stepErrorsCount = 0
+  stepErrorsCount = 0,
+  backgroundStallSteps = 0
 } = {}) {
   const reasons = [];
   if (noOverlapEventsCount > 0 || gapEventsCount > 0) reasons.push('gap_or_no_overlap');
@@ -94,6 +104,7 @@ export function shouldRunSmartVerification({
   if (directionLowConfidence) reasons.push('direction_warning');
   if (dateOrderViolationsCount > 0) reasons.push('date_order_violation');
   if (stepErrorsCount > 0) reasons.push('step_error');
+  if (backgroundStallSteps > 0) reasons.push('background_stall_recovery');
   return { needed: reasons.length > 0, reasons };
 }
 
@@ -111,6 +122,9 @@ export function abortableSleep(ms, signal = null, ctrl = null) {
   const sig = signal || ctrl?.signal || null;
   if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
     return Promise.resolve();
+  }
+  if (typeof ctrl?.sleepFn === 'function') {
+    return Promise.resolve(ctrl.sleepFn(Math.max(0, ms), sig, ctrl));
   }
   return new Promise(resolve => {
     let done = false;
@@ -141,17 +155,23 @@ function randomDelay(min = 100, max = 200, ctrl = null) {
 
 /**
  * Wait for DOM to be quiet (no mutations for quietMs, or max timeout maxWaitMs).
- * Races against ctrl.signal so "Stop loading" or "Cancel" resolves immediately.
+ * Uses ctrl.sleepFn when available so background-tab timers stay unthrottled.
  */
 function waitForDomQuiet(container, quietMs = DOM_QUIET_MS, maxWaitMs = DOM_MAX_WAIT_MS, ctrl = null) {
   const sig = ctrl?.signal || null;
   if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
     return Promise.resolve();
   }
+  const hidden = isTabHidden(ctrl?.doc);
+  const effQuietMs = hidden ? Math.max(quietMs, BACKGROUND_DOM_QUIET_MS) : quietMs;
+  const effMaxMs = hidden ? Math.max(maxWaitMs, BACKGROUND_DOM_MAX_WAIT_MS) : maxWaitMs;
+  const useSleepFn = hidden && typeof ctrl?.sleepFn === 'function';
+
   return new Promise(resolve => {
     let resolved = false;
     let quietTimer = null;
     let maxTimer = null;
+    let quietToken = 0;
 
     const cleanup = () => {
       if (!resolved) {
@@ -168,8 +188,15 @@ function waitForDomQuiet(container, quietMs = DOM_QUIET_MS, maxWaitMs = DOM_MAX_
 
     const resetQuietTimer = () => {
       if (resolved) return;
-      if (quietTimer) clearTimeout(quietTimer);
-      quietTimer = setTimeout(cleanup, quietMs);
+      const myToken = ++quietToken;
+      if (useSleepFn) {
+        Promise.resolve(ctrl.sleepFn(effQuietMs, sig, ctrl)).then(() => {
+          if (!resolved && myToken === quietToken) cleanup();
+        });
+      } else {
+        if (quietTimer) clearTimeout(quietTimer);
+        quietTimer = setTimeout(cleanup, effQuietMs);
+      }
     };
 
     const obs = new MutationObserver(() => {
@@ -187,7 +214,11 @@ function waitForDomQuiet(container, quietMs = DOM_QUIET_MS, maxWaitMs = DOM_MAX_
       return;
     }
     resetQuietTimer();
-    maxTimer = setTimeout(cleanup, maxWaitMs);
+    if (useSleepFn) {
+      Promise.resolve(ctrl.sleepFn(effMaxMs, sig, ctrl)).then(cleanup);
+    } else {
+      maxTimer = setTimeout(cleanup, effMaxMs);
+    }
 
     if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
       cleanup();
@@ -200,6 +231,10 @@ function waitForMutations(container, timeoutMs = MUTATION_WAIT_MS, ctrl = null) 
   if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
     return Promise.resolve(false);
   }
+  const hidden = isTabHidden(ctrl?.doc);
+  const effTimeoutMs = hidden ? Math.max(timeoutMs, BACKGROUND_MUTATION_WAIT_MS) : timeoutMs;
+  const useSleepFn = hidden && typeof ctrl?.sleepFn === 'function';
+
   return new Promise(resolve => {
     let resolved = false;
     let timer = null;
@@ -230,7 +265,11 @@ function waitForMutations(container, timeoutMs = MUTATION_WAIT_MS, ctrl = null) 
       return;
     }
 
-    timer = setTimeout(() => cleanup(false), timeoutMs);
+    if (useSleepFn) {
+      Promise.resolve(ctrl.sleepFn(effTimeoutMs, sig, ctrl)).then(() => cleanup(false));
+    } else {
+      timer = setTimeout(() => cleanup(false), effTimeoutMs);
+    }
 
     if (sig?.aborted || ctrl?.cancelled || ctrl?.finalized) {
       cleanup(false);
@@ -657,6 +696,10 @@ export class ScanSession extends ScanController {
     this._observer = null;
     this._watchTimer = null;
     this.phase1StartedAt = 0;
+    this.sleepFn = typeof env.sleep === 'function' ? env.sleep : null;
+    this.wasBackgrounded = false;
+    this.lastProgress = null;
+    this.backgroundStallSteps = 0;
   }
 
   // ── plumbing ──────────────────────────────────────────────────────────────
@@ -664,16 +707,18 @@ export class ScanSession extends ScanController {
   get doc() { return this.env.doc || document; }
 
   emit(payload, force = false) {
+    const full = {
+      state: this.state,
+      chatName: this.chatName,
+      platform: this.adapter?.name,
+      ...payload
+    };
+    this.lastProgress = full;
     const now = Date.now();
     if (!force && now - this._lastEmit < UI_EMIT_INTERVAL_MS) return;
     this._lastEmit = now;
     try {
-      this.onEvent({
-        state: this.state,
-        chatName: this.chatName,
-        platform: this.adapter?.name,
-        ...payload
-      });
+      this.onEvent(full);
     } catch (_) { }
   }
 
@@ -746,7 +791,8 @@ export class ScanSession extends ScanController {
     const adapter = this.adapter;
     this.setState('loading', { oldestDate: this._iso(this._peekOldest()), elapsedMs: 0, stalled: false });
 
-    const tracker = { attempts: 0, scrollTopZeroChecks: 0, topStableCount: 0, lastTopSig: null };
+    const tracker = { attempts: 0, scrollTopZeroChecks: 0, topStableCount: 0, lastTopSig: null, isBackground: isTabHidden(this.doc) };
+    if (tracker.isBackground) this.wasBackgrounded = true;
     const startedAt = Date.now();
     this.phase1StartedAt = startedAt;
     let lastGrowthAt = startedAt;
@@ -760,6 +806,12 @@ export class ScanSession extends ScanController {
       this._check();
       if (this.finalized || phaseSignal?.aborted) { reason = 'user_stop'; break; }
 
+      const hidden = isTabHidden(this.doc);
+      if (hidden) this.wasBackgrounded = true;
+      tracker.isBackground = hidden;
+      const effectiveStallMs = hidden ? BACKGROUND_STALL_MS : STALL_MS;
+      const effectiveMutMs = hidden ? BACKGROUND_MUTATION_WAIT_MS : MUTATION_WAIT_MS;
+
       const top = adapter.hasReachedTop(container, this.doc, tracker);
       if (top && top.reached) {
         reason = top.reason || 'top';
@@ -768,7 +820,7 @@ export class ScanSession extends ScanController {
       }
 
       const now = Date.now();
-      if (now - lastGrowthAt >= STALL_MS) { reason = 'stalled'; stalled = true; break; }
+      if (now - lastGrowthAt >= effectiveStallMs) { reason = 'stalled'; stalled = true; break; }
       if (now - startedAt >= PHASE1_SAFETY_CAP_MS) { reason = 'safety_cap'; stalled = true; break; }
 
       tracker.attempts++;
@@ -779,13 +831,13 @@ export class ScanSession extends ScanController {
           syncing: extra?.phase === 'syncing_phone',
           oldestDate: this._iso(this.oldestDate),
           elapsedMs: Date.now() - startedAt,
-          stalled: Date.now() - lastGrowthAt >= STALL_MS * 0.6
+          stalled: Date.now() - lastGrowthAt >= effectiveStallMs * 0.6
         });
       }, this);
       this._check();
       if (this.finalized || phaseSignal?.aborted) { reason = 'user_stop'; break; }
 
-      await waitForMutations(container, MUTATION_WAIT_MS, this);
+      await waitForMutations(container, effectiveMutMs, this);
       this._check();
       if (this.finalized || phaseSignal?.aborted) { reason = 'user_stop'; break; }
 
@@ -809,7 +861,7 @@ export class ScanSession extends ScanController {
         phase: 'loading',
         oldestDate: this._iso(this.oldestDate),
         elapsedMs: Date.now() - startedAt,
-        stalled: Date.now() - lastGrowthAt >= STALL_MS * 0.6
+        stalled: Date.now() - lastGrowthAt >= effectiveStallMs * 0.6
       });
     }
 
@@ -959,84 +1011,137 @@ export class ScanSession extends ScanController {
     mergeSnapshot(masterList, adapter.extractMessages(this.doc));
     this.emit(progressPayload());
 
+    if (isTabHidden(this.doc)) this.wasBackgrounded = true;
+    const onVisChange = () => {
+      if (isTabHidden(this.doc)) this.wasBackgrounded = true;
+    };
+    if (this.doc && typeof this.doc.addEventListener === 'function') {
+      try { this.doc.addEventListener('visibilitychange', onVisChange); } catch (_) { }
+    }
+
     let atBottomCount = 0;
     let lastScrollTop = -1;
     let forwardSteps = 0;
     const maxForwardSteps = 20000;
     let userStopped = false;
 
-    while (atBottomCount < 3 && forwardSteps < maxForwardSteps) {
-      this._check();
-      if (this.finalized || phaseSignal?.aborted) { userStopped = true; break; }
-
-      const prevScrollTop = container.scrollTop;
-      const step = Math.max(180, Math.floor(container.clientHeight * DOWNWARD_STEP_RATIO));
-      container.scrollTop += step;
-      container.dispatchEvent(new Event('scroll', { bubbles: true }));
-      forwardSteps++;
-
-      await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
-      this._check();
-      if (this.finalized || phaseSignal?.aborted) { userStopped = true; break; }
-
-      const snapshot = adapter.extractMessages(this.doc);
-      const mergeRes = mergeSnapshot(masterList, snapshot);
-
-      if (mergeRes.overlap > 0) {
-        overlapMergesCount++;
-      } else if (snapshot.length > 0 && masterList.length > 0 && container.scrollTop !== prevScrollTop) {
-        const retryScrollTop = prevScrollTop + Math.max(80, Math.floor(step * 0.5));
-        container.scrollTop = retryScrollTop;
-        container.dispatchEvent(new Event('scroll', { bubbles: true }));
-        await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
-        this._check();
-        const retrySnap = adapter.extractMessages(this.doc);
-        const retryMerge = mergeSnapshot(masterList, retrySnap);
-        const gapEvent = {
-          step: forwardSteps,
-          prevScrollTop,
-          failedScrollTop: prevScrollTop + step,
-          retryScrollTop,
-          recovered: retryMerge.overlap > 0,
-          retryOverlap: retryMerge.overlap,
-          appended: retryMerge.appended
-        };
-        gapEvents.push(gapEvent);
-        if (retryMerge.overlap > 0) {
-          overlapMergesCount++;
-        } else {
-          noOverlapEventsCount++;
-          debugLog('No overlap detected after backtrack. Appending deduplicated snapshot to avoid message loss.');
-          appendDeduplicated(masterList, retrySnap);
-        }
-      }
-
-      // Live direction self-check every 200 messages (cheap, non-mutating, non-fatal)
-      if (masterList.length >= nextDirectionCheck) {
-        nextDirectionCheck = masterList.length + DIRECTION_CHECK_EVERY;
-        try {
-          const q = quickDirectionCheck(masterList, this.chatType);
-          directionLowLive = !!q.low;
-          if (q.low) debugLog('Live direction check: LOW CONFIDENCE', q);
-        } catch (liveErr) {
-          pass1StepErrors++;
-          debugLog('Live direction check warning:', liveErr);
-        }
-      }
-
-      this.emit(progressPayload());
-
-      const bottomResult = adapter.hasReachedBottom(container, this.doc);
-      const isStuck = (container.scrollTop === lastScrollTop);
-      if (bottomResult.reached || isStuck) {
-        atBottomCount++;
-        await abortableSleep(220, phaseSignal, this);
+    try {
+      while (forwardSteps < maxForwardSteps) {
         this._check();
         if (this.finalized || phaseSignal?.aborted) { userStopped = true; break; }
-        mergeSnapshot(masterList, adapter.extractMessages(this.doc));
-      } else {
-        atBottomCount = 0;
-        lastScrollTop = container.scrollTop;
+
+        const hidden = isTabHidden(this.doc);
+        if (hidden) this.wasBackgrounded = true;
+        const atBottomTarget = hidden ? 4 : 3;
+        if (atBottomCount >= atBottomTarget) break;
+
+        const prevScrollTop = container.scrollTop;
+        const stepRatio = hidden
+          ? (isWhatsApp ? 0.40 : 0.45)
+          : (isWhatsApp ? WHATSAPP_DOWNWARD_STEP_RATIO : DOWNWARD_STEP_RATIO);
+        const step = Math.max(180, Math.floor(container.clientHeight * stepRatio));
+        container.scrollTop += step;
+        container.dispatchEvent(new Event('scroll', { bubbles: true }));
+        forwardSteps++;
+
+        await waitForDomQuiet(
+          container,
+          hidden ? BACKGROUND_DOM_QUIET_MS : DOM_QUIET_MS,
+          hidden ? BACKGROUND_DOM_MAX_WAIT_MS : DOM_MAX_WAIT_MS,
+          this
+        );
+        this._check();
+        if (this.finalized || phaseSignal?.aborted) { userStopped = true; break; }
+
+        let snapshot = adapter.extractMessages(this.doc);
+        let mergeRes = mergeSnapshot(masterList, snapshot);
+
+        // Background hydration guard: if virtualizer didn't hydrate new rows while offscreen, nudge & re-read
+        if (
+          hidden &&
+          container.scrollTop !== prevScrollTop &&
+          mergeRes.appended === 0 &&
+          !adapter.hasReachedBottom(container, this.doc).reached
+        ) {
+          const curTop = container.scrollTop;
+          container.scrollTop = Math.max(0, curTop - 2);
+          container.scrollTop = curTop;
+          container.dispatchEvent(new Event('scroll', { bubbles: true }));
+          await waitForMutations(container, 1200, this);
+          await waitForDomQuiet(container, BACKGROUND_DOM_QUIET_MS, BACKGROUND_DOM_MAX_WAIT_MS, this);
+          this._check();
+          snapshot = adapter.extractMessages(this.doc);
+          mergeRes = mergeSnapshot(masterList, snapshot);
+          if (mergeRes.appended === 0) {
+            this.backgroundStallSteps++;
+          }
+        }
+
+        if (mergeRes.overlap > 0) {
+          overlapMergesCount++;
+        } else if (snapshot.length > 0 && masterList.length > 0 && container.scrollTop !== prevScrollTop) {
+          const retryScrollTop = prevScrollTop + Math.max(80, Math.floor(step * 0.5));
+          container.scrollTop = retryScrollTop;
+          container.dispatchEvent(new Event('scroll', { bubbles: true }));
+          await waitForDomQuiet(
+            container,
+            hidden ? BACKGROUND_DOM_QUIET_MS : DOM_QUIET_MS,
+            hidden ? BACKGROUND_DOM_MAX_WAIT_MS : DOM_MAX_WAIT_MS,
+            this
+          );
+          this._check();
+          const retrySnap = adapter.extractMessages(this.doc);
+          const retryMerge = mergeSnapshot(masterList, retrySnap);
+          const gapEvent = {
+            step: forwardSteps,
+            prevScrollTop,
+            failedScrollTop: prevScrollTop + step,
+            retryScrollTop,
+            recovered: retryMerge.overlap > 0,
+            retryOverlap: retryMerge.overlap,
+            appended: retryMerge.appended
+          };
+          gapEvents.push(gapEvent);
+          if (retryMerge.overlap > 0) {
+            overlapMergesCount++;
+          } else {
+            noOverlapEventsCount++;
+            debugLog('No overlap detected after backtrack. Appending deduplicated snapshot to avoid message loss.');
+            appendDeduplicated(masterList, retrySnap);
+          }
+        }
+
+        // Live direction self-check every 200 messages (cheap, non-mutating, non-fatal)
+        if (masterList.length >= nextDirectionCheck) {
+          nextDirectionCheck = masterList.length + DIRECTION_CHECK_EVERY;
+          try {
+            const q = quickDirectionCheck(masterList, this.chatType);
+            directionLowLive = !!q.low;
+            if (q.low) debugLog('Live direction check: LOW CONFIDENCE', q);
+          } catch (liveErr) {
+            pass1StepErrors++;
+            debugLog('Live direction check warning:', liveErr);
+          }
+        }
+
+        this.emit(progressPayload());
+
+        const bottomResult = adapter.hasReachedBottom(container, this.doc);
+        const isStuck = (container.scrollTop === lastScrollTop);
+        if (bottomResult.reached || isStuck) {
+          atBottomCount++;
+          await abortableSleep(hidden ? 400 : 220, phaseSignal, this);
+          this._check();
+          if (this.finalized || phaseSignal?.aborted) { userStopped = true; break; }
+          mergeSnapshot(masterList, adapter.extractMessages(this.doc));
+        } else {
+          atBottomCount = 0;
+          lastScrollTop = container.scrollTop;
+        }
+      }
+    } finally {
+      if (this.doc && typeof this.doc.removeEventListener === 'function') {
+        try { this.doc.removeEventListener('visibilitychange', onVisChange); } catch (_) { }
       }
     }
     this._check();
@@ -1098,7 +1203,8 @@ export class ScanSession extends ScanController {
         orphanRepliesCount: pass1Orphan,
         directionLowConfidence: dirWarn,
         dateOrderViolationsCount: pass1DateViolations,
-        stepErrorsCount: pass1StepErrors
+        stepErrorsCount: pass1StepErrors,
+        backgroundStallSteps: this.backgroundStallSteps
       });
     }
 
@@ -1297,18 +1403,62 @@ export class ScanSession extends ScanController {
 
     // Dates: WhatsApp times are exact; only Messenger may be approximate.
     // Enforce non-decreasing timestamps in reading order without re-sorting messages.
+    const applyTimeToCalendarDate = (baseIso, bubbleTimeStr, { rollForwardAfterMs = null, clampBeforeMs = null } = {}) => {
+      if (!baseIso || !bubbleTimeStr) return null;
+      const base = new Date(baseIso);
+      if (isNaN(base.getTime())) return null;
+      const m = String(bubbleTimeStr).replace(/[\u00A0\u202F]/g, ' ').match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?m\.?)?/i);
+      if (!m) return null;
+      let hours = parseInt(m[1], 10);
+      const minutes = parseInt(m[2], 10);
+      const mer = (m[3] || '').replace(/\./g, '').toLowerCase();
+      if (mer === 'pm' && hours < 12) hours += 12;
+      if (mer === 'am' && hours === 12) hours = 0;
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hours, minutes, 0, 0);
+      if (rollForwardAfterMs != null && d.getTime() < rollForwardAfterMs - 60000) {
+        const nextDay = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, hours, minutes, 0, 0);
+        if (nextDay.getTime() - rollForwardAfterMs <= 16 * 60 * 60 * 1000) {
+          return nextDay.toISOString();
+        }
+      }
+      if (clampBeforeMs != null && d.getTime() > clampBeforeMs + 60000) {
+        const prevDay = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, hours, minutes, 0, 0);
+        return prevDay.toISOString();
+      }
+      return d.toISOString();
+    };
+
     const dateOrderViolations = [];
     let firstValidTimestamp = null;
     for (const m of masterList) {
-      if (m.timestamp && isValidConversationDate(new Date(m.timestamp))) { firstValidTimestamp = m.timestamp; break; }
-    }
-    if (firstValidTimestamp) {
-      for (const msg of masterList) {
-        if (!msg.timestamp) { msg.timestamp = firstValidTimestamp; msg.timestampApproximate = !isWhatsApp; }
-        else break;
+      if (m.timestamp && !m.timestampApproximate && isValidConversationDate(new Date(m.timestamp))) {
+        firstValidTimestamp = m.timestamp;
+        break;
       }
     }
-    let runningDate = firstValidTimestamp;
+    if (!firstValidTimestamp) {
+      for (const m of masterList) {
+        if (m.timestamp && isValidConversationDate(new Date(m.timestamp))) {
+          firstValidTimestamp = m.timestamp;
+          break;
+        }
+      }
+    }
+    if (firstValidTimestamp) {
+      const firstMs = new Date(firstValidTimestamp).getTime();
+      for (const msg of masterList) {
+        if (!msg.timestamp) {
+          const resolved = msg.bubbleTime
+            ? applyTimeToCalendarDate(firstValidTimestamp, msg.bubbleTime, { clampBeforeMs: firstMs })
+            : null;
+          msg.timestamp = resolved || firstValidTimestamp;
+          msg.timestampApproximate = !isWhatsApp;
+        } else {
+          break;
+        }
+      }
+    }
+    let runningDate = null;
     for (let i = 0; i < masterList.length; i++) {
       const msg = masterList[i];
       if (msg.timestamp) {
@@ -1335,10 +1485,15 @@ export class ScanSession extends ScanController {
           runningDate = msg.timestamp;
         }
       } else if (runningDate) {
-        msg.timestamp = runningDate;
+        const runMs = new Date(runningDate).getTime();
+        const resolved = msg.bubbleTime
+          ? applyTimeToCalendarDate(runningDate, msg.bubbleTime, { rollForwardAfterMs: runMs })
+          : null;
+        msg.timestamp = resolved || runningDate;
         msg.timestampApproximate = !isWhatsApp;
       }
       if (isWhatsApp) msg.timestampApproximate = false;
+      if ('bubbleTime' in msg) delete msg.bubbleTime;
     }
 
     const validDates = masterList
@@ -1472,7 +1627,7 @@ export class ScanSession extends ScanController {
           ? `Verification: ran (${verificationDifferencesCount} differences)`
           : 'Verification: ran cleanly (0 differences)'));
 
-    const uniqueRowsSeen = auditSrc?.uniqueRowsSeen ?? auditSrc?.candidateRowsSeen ?? masterList.length;
+    const uniqueRowsSeen = Math.max(auditSrc?.uniqueRowsSeen ?? auditSrc?.candidateRowsSeen ?? 0, masterList.length);
     const uniqueSeparators = auditSrc?.uniqueSeparators ?? auditSrc?.separatorsCount ?? 0;
     const uniqueSystemRows = auditSrc?.uniqueSystemRows ?? auditSrc?.systemRowsCount ?? masterList.filter(m => m.type === 'system').length;
     const uniqueReplyLabels = auditSrc?.uniqueReplyLabels ?? auditSrc?.replyLabelsCount ?? 0;
@@ -1519,6 +1674,8 @@ export class ScanSession extends ScanController {
       selectorHits: auditSrc?.selectorHits || {},
       resolvedWeekdays: auditSrc?.resolvedWeekdays || [],
       rejectedSeparators: auditSrc?.rejectedSeparators || [],
+      wasBackgrounded: this.wasBackgrounded,
+      backgroundStallSteps: this.backgroundStallSteps,
       healthy
     };
 

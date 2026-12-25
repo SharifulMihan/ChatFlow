@@ -67,6 +67,7 @@ const BROWSER_WEBEXT_GLOBALS = {
   alert: 'readonly',
   confirm: 'readonly',
   PointerEvent: 'readonly',
+  WheelEvent: 'readonly',
 
   // Bundled vendor globals exposed via <script> tags in sidepanel/index.html
   Chart: 'readonly',

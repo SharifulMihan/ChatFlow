@@ -81,6 +81,7 @@ function parseBoundTabId(searchStr = (typeof window !== 'undefined' && window.lo
 let boundTabId = parseBoundTabId();
 let currentTab = null;
 let currentPlatform = 'WhatsApp';
+let lastHandledScanStamp = '';
 
 function getEffectiveTabId() {
   return boundTabId != null ? boundTabId : (currentTab?.id ?? null);
@@ -745,7 +746,35 @@ async function getChatInfoFromPage(tabId, _platform) {
   }
 }
 
-// ─── Initialization ───────────────────────────────────────────────────────────
+async function reattachToActiveSession(tabId) {
+  if (!tabId) return false;
+  try {
+    const status = await chrome.tabs.sendMessage(tabId, { type: 'SESSION_STATUS' });
+    if (!status?.ok) return false;
+    if (status.state === 'loading' || status.state === 'reading' || status.state === 'verifying' || status.state === 'preparing') {
+      setState(AppState.SCANNING);
+      setStepperPhase(status.state);
+      if (status.state === 'loading') startLoadingTimers();
+      if (status.snapshot) updateScanProgress(status.snapshot);
+      return true;
+    }
+    if (status.state === 'ready' && status.readySnapshot) {
+      setState(AppState.SCANNING);
+      showReadyToScan(status.readySnapshot);
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function getScanStamp(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  const total = Array.isArray(payload.messages) ? payload.messages.length : 0;
+  const end = payload.dateRange?.end || '';
+  return `${payload.platform || ''}|${payload.chatName || ''}|${total}|${end}`;
+}
 
 async function init() {
   try {
@@ -787,7 +816,12 @@ async function init() {
     $('top-chat-title').textContent = chatName;
     $('top-avatar').textContent = getInitials(chatName);
 
-    // Check existing scan data in session storage (scoped strictly to this tab)
+    // 1. Re-attach immediately if an active scan or Ready session is running in this tab
+    if (await reattachToActiveSession(currentTab.id)) {
+      return;
+    }
+
+    // 2. Check existing scan data in session storage (scoped strictly to this tab)
     const session = await chrome.runtime.sendMessage({
       type: 'GET_SESSION',
       tabId: getEffectiveTabId(),
@@ -806,6 +840,18 @@ async function init() {
       renderCompleteDashboard();
       return;
     }
+
+    // 3. Fallback for oversized (>8.5 MB) scans completed while tab was in background
+    try {
+      const status = await chrome.tabs.sendMessage(currentTab.id, { type: 'SESSION_STATUS' });
+      if (status?.ok && status.hasCompletedResult && sanitizeChatName(status.completedChatName, '') === chatName) {
+        const last = await chrome.tabs.sendMessage(currentTab.id, { type: 'GET_LAST_RESULT' });
+        if (last?.ok && last.payload) {
+          await finalizeAndSaveScan(last.payload);
+          return;
+        }
+      }
+    } catch (_) { }
 
     // Ready to scan!
     setState(AppState.READY, { chatName, detectedMyName: info.detectedMyName });
@@ -1142,10 +1188,21 @@ async function beginLoadHistory({ isLoadMore = false } = {}) {
       }
     }
 
+    const topTitle = $('top-chat-title')?.textContent || '';
+    const prefs = await loadChatPrefs(currentPlatform, topTitle);
+    const typedReady = cleanUserMyNameSetting($('scan-ready-my-name')?.value || $('ready-my-name')?.value || '');
+    const myNameOverride = typedReady || cleanUserMyNameSetting(prefs.myName || prefs.globalMyName || $('setting-my-name')?.value || '');
+
     const result = await chrome.tabs.sendMessage(currentTab.id, {
       type: 'LOAD_HISTORY',
       expectedVersion: getExtensionVersion(),
-      options: { debug: debugModeEnabled }
+      options: {
+        debug: debugModeEnabled,
+        autoStart: autoStartEnabled,
+        isLoadMore,
+        myNameOverride,
+        thoroughVerify: thoroughScanEnabled
+      }
     });
     stopLoadingTimers();
 
@@ -1157,6 +1214,13 @@ async function beginLoadHistory({ isLoadMore = false } = {}) {
         versionMismatch: true,
         step: 'version_handshake'
       });
+      return;
+    }
+
+    // If autoStart completed Phase 2+3 inside content-script.js
+    if (result?.ok && result.state === 'done' && result.payload) {
+      setStepperPhase('preparing');
+      await finalizeAndSaveScan(result.payload);
       return;
     }
 
@@ -1437,6 +1501,7 @@ async function runVerifyNow(hooks = {}) {
 }
 
 async function finalizeAndSaveScan(payload, options = DEFAULT_EXPORT_OPTIONS, hooks = {}) {
+  lastHandledScanStamp = getScanStamp(payload);
   clearRecordedErrors();
   resetGroupBySenderToggle();
   const exportOpts = normalizeExportOptions(options);
@@ -3225,6 +3290,13 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     if (!shouldAcceptTabMessage(sender?.tab?.id)) return;
     if (msg?.type === 'SCAN_PROGRESS') {
       updateScanProgress(msg.payload);
+    } else if (msg?.type === 'SCAN_FINISHED' && msg.payload) {
+      const stamp = getScanStamp(msg.payload);
+      const alreadyApplied = Boolean(stamp && stamp === lastHandledScanStamp && cachedMessages && cachedStats);
+      if (!alreadyApplied && (currentScanPhase !== 'idle' || !cachedMessages)) {
+        setStepperPhase('preparing');
+        finalizeAndSaveScan(msg.payload).catch(() => { });
+      }
     } else if (msg?.type === 'CHAT_CHANGED') {
       handleChatChanged(msg.payload);
     } else if (msg?.type === 'RUNTIME_ERROR') {
@@ -4164,7 +4236,23 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       chrome.tabs.onActivated.addListener(async (activeInfo) => {
         const targetId = getEffectiveTabId();
         if (!targetId || activeInfo.tabId !== targetId) return;
-        if (currentScanPhase !== 'idle') return;
+        if (currentScanPhase !== 'idle') {
+          // If the scan finished while we were on another tab, recover the result immediately
+          try {
+            const status = await chrome.tabs.sendMessage(activeInfo.tabId, { type: 'SESSION_STATUS' });
+            if (status?.ok && (status.state === 'none' || status.state === 'done')) {
+              if (status.hasCompletedResult) {
+                const last = await chrome.tabs.sendMessage(activeInfo.tabId, { type: 'GET_LAST_RESULT' });
+                if (last?.ok && last.payload) {
+                  await finalizeAndSaveScan(last.payload);
+                  return;
+                }
+              }
+              init();
+            }
+          } catch (_) { }
+          return;
+        }
         try {
           const tab = await chrome.tabs.get(activeInfo.tabId);
           const plat = getPlatformFromUrl(tab?.url);

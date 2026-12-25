@@ -24,11 +24,17 @@ import { WhatsAppAdapter } from '../content/adapters/whatsapp.js';
 import { APP_VERSION } from '../src/version.js';
 import { sanitizeSenderName, isPhoneNumberLike } from '../content/selectors.js';
 import { resolveDirection, finalizeSenders } from '../content/direction.js';
-import { mergeSnapshot } from '../content/scanner.js';
+import {
+  mergeSnapshot,
+  ScanSession,
+  shouldRunSmartVerification,
+  BACKGROUND_STALL_MS
+} from '../content/scanner.js';
 import {
   configureDefaultSidePanel,
   openSidePanelForTab,
   handleScanComplete,
+  handleKeepAlivePort,
   clearTabSession,
   getTabSessionKey
 } from '../background/service-worker.js';
@@ -851,6 +857,297 @@ test('parseBoundTabId and shouldAcceptTabMessage enforce strict per-tab isolatio
   assert.strictEqual(shouldAcceptTabMessage(101, 101), true);
   assert.strictEqual(shouldAcceptTabMessage(202, 101), false);
   assert.strictEqual(shouldAcceptTabMessage(undefined, 101), true);
+});
+
+console.log('\n=== 7. Real-World WhatsApp 2026 Debug Report Regressions ===');
+test('leading undated docs do not poison dates with today; zero dateOrderViolations', () => {
+  const docMsg1 = makeNode('div', {
+    attrs: { 'data-id': 'false_123@c.us_D1' },
+    classes: ['message-in'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('span', { attrs: { 'data-icon': 'document' } }),
+          makeNode('span', { attrs: { title: '3 pages' }, text: '3 pages' }),
+          makeNode('span', { attrs: { title: 'PDF' }, text: 'PDF' }),
+          makeNode('span', { attrs: { title: 'Lab_Report_3.pdf' }, text: 'Lab_Report_3.pdf' }),
+          makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, children: [makeNode('span', { text: '10:30 AM' })] })
+        ]
+      })
+    ]
+  });
+  const textMsg2 = makeNode('div', {
+    attrs: { 'data-id': 'true_123@c.us_T1' },
+    classes: ['message-out'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('div', {
+            attrs: { 'data-pre-plain-text': '[3:42 PM, 5/4/2026] S.I.MiHAN: ' },
+            classes: ['copyable-text'],
+            children: [makeNode('span', { classes: ['selectable-text'], text: 'Abdul Hasib' })]
+          }),
+          makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, children: [makeNode('span', { text: '3:42 PM' })] })
+        ]
+      })
+    ]
+  });
+  const docMsg3 = makeNode('div', {
+    attrs: { 'data-id': 'false_123@c.us_D2' },
+    classes: ['message-in'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('span', { attrs: { 'data-icon': 'document' } }),
+          makeNode('span', { attrs: { title: 'PPTX' }, text: 'PPTX' }),
+          makeNode('span', { attrs: { title: 'Slides.pptx' }, text: 'Slides.pptx' }),
+          makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, children: [makeNode('span', { text: '4:15 PM' })] })
+        ]
+      })
+    ]
+  });
+
+  const app = makeNode('div', { attrs: { role: 'application' }, children: [docMsg1, textMsg2, docMsg3] });
+  const main = makeNode('div', { attrs: { id: 'main' }, children: [makeNode('header', { children: [makeNode('span', { attrs: { title: 'Hasib Vai Tex' }, text: 'Hasib Vai Tex' })] }), app] });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  wa.resetSessionDates();
+  const extracted = wa.extractMessages(doc);
+  assert.strictEqual(extracted.length, 3);
+  assert.strictEqual(extracted[0].timestamp, null, 'Leading undated doc must NOT fall back to today');
+  assert.strictEqual(extracted[0].bubbleTime, '10:30 AM');
+  assert.strictEqual(extracted[0].text, '[document: Lab_Report_3.pdf]', 'Must prefer real filename over "3 pages"/"PDF"');
+  assert.strictEqual(extracted[2].text, '[document: Slides.pptx]', 'Must prefer real filename over "PPTX"');
+
+  const session = new ScanSession(() => {}, { adapter: wa, doc });
+  session.chatName = 'Hasib Vai Tex';
+  session.chatType = 'one-to-one';
+  const fin = session._finalize(extracted, {
+    overlapMergesCount: 0,
+    noOverlapEventsCount: 0,
+    isWhatsApp: true
+  });
+  assert.strictEqual(fin.integrity.audit.dateOrderViolations.length, 0, 'Must produce 0 false dateOrderViolations');
+  const d0 = new Date(fin.messages[0].timestamp);
+  assert.strictEqual(d0.getFullYear(), 2026);
+  assert.strictEqual(d0.getMonth(), 4, 'Leading doc must inherit May (month 4) from first real dated message');
+  assert.strictEqual(d0.getDate(), 4);
+  assert.strictEqual(d0.getHours(), 10);
+  assert.strictEqual(d0.getMinutes(), 30);
+  assert.strictEqual('bubbleTime' in fin.messages[0], false, 'Internal bubbleTime must be deleted after finalize');
+});
+
+test('modern WhatsApp video SVG <title>, business contact card, inner bubble color, and non-row date separator', () => {
+  const videoRow = makeNode('div', {
+    attrs: { 'data-id': 'false_123@c.us_V1' },
+    classes: ['message-in'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('div', {
+            bg: 'rgb(32, 44, 51)',
+            children: [
+              makeNode('svg', { children: [makeNode('title', { text: 'wds-ic-pip-left-bottom-to-top-right' })] }),
+              makeNode('svg', { children: [makeNode('title', { text: 'ic-play-arrow-filled' })] }),
+              makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, children: [makeNode('span', { text: '10:49 PM' })] })
+            ]
+          })
+        ]
+      })
+    ]
+  });
+  const contactRow = makeNode('div', {
+    attrs: { 'data-id': 'false_123@c.us_C1' },
+    classes: ['message-in'],
+    children: [
+      makeNode('div', {
+        attrs: { 'data-testid': 'msg-container' },
+        children: [
+          makeNode('span', { text: 'Jobayer Ngn' }),
+          makeNode('button', { text: 'Message' }),
+          makeNode('button', { text: 'View business' }),
+          makeNode('div', { attrs: { 'data-testid': 'msg-meta' }, children: [makeNode('span', { text: '8:00 AM' })] })
+        ]
+      })
+    ]
+  });
+  const sepPill = makeNode('div', { children: [makeNode('span', { text: 'Yesterday' })] });
+  const app = makeNode('div', { attrs: { role: 'application' }, children: [sepPill, videoRow, contactRow] });
+  const main = makeNode('div', {
+    attrs: { id: 'main' },
+    children: [makeNode('header', { children: [makeNode('span', { attrs: { title: 'Hasib Vai Tex' }, text: 'Hasib Vai Tex' })] }), app]
+  });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  wa.resetSessionDates();
+  const extracted = wa.extractMessages(doc);
+  assert.strictEqual(extracted.length, 2);
+  assert.strictEqual(extracted[0].type, 'video');
+  assert.strictEqual(extracted[0].text, '[video]');
+  assert.ok(!extracted[0].text.includes('wds-ic-pip'), 'SVG title must never leak into message text');
+  assert.deepStrictEqual(extracted[0].dirVotes.colorRgb, [32, 44, 51], 'Must read bubble color from inner wrapper');
+  assert.strictEqual(extracted[1].type, 'contact');
+  assert.strictEqual(extracted[1].text, '[contact]');
+  assert.ok(wa.getAuditSnapshot().uniqueSeparators >= 1, 'Must count standalone separator directly inside [role="application"]');
+});
+
+console.log('\n=== 8. Background-Tab Scanning & Keepalive Port ===');
+test('handleKeepAlivePort resolves SLEEP, cancels CANCEL_SLEEP, and clears timers on disconnect', async () => {
+  const msgListeners = [];
+  const discListeners = [];
+  const posted = [];
+  const port = {
+    name: 'chatflow-scan-keepalive',
+    onMessage: { addListener: (fn) => msgListeners.push(fn) },
+    onDisconnect: { addListener: (fn) => discListeners.push(fn) },
+    postMessage: (msg) => posted.push(msg)
+  };
+  handleKeepAlivePort(port);
+
+  msgListeners[0]({ type: 'PING' });
+  assert.deepStrictEqual(posted[0], { type: 'PONG' });
+
+  msgListeners[0]({ type: 'SLEEP', id: 1, ms: 20 });
+  msgListeners[0]({ type: 'SLEEP', id: 2, ms: 40 });
+  msgListeners[0]({ type: 'CANCEL_SLEEP', id: 2 });
+  msgListeners[0]({ type: 'SLEEP', id: 3, ms: 5000 });
+
+  await new Promise(r => setTimeout(r, 70));
+  assert.ok(posted.some(m => m.type === 'SLEEP_DONE' && m.id === 1), 'SLEEP id 1 must resolve');
+  assert.ok(!posted.some(m => m.type === 'SLEEP_DONE' && m.id === 2), 'CANCEL_SLEEP id 2 must not resolve');
+
+  // Disconnect cleans up pending timer id 3
+  discListeners[0]();
+  assert.ok(!posted.some(m => m.type === 'SLEEP_DONE' && m.id === 3));
+});
+
+test('ScanSession uses env.sleep, BACKGROUND_STALL_MS, hydration guard, and records wasBackgrounded', async () => {
+  assert.ok(BACKGROUND_STALL_MS >= 30000);
+  assert.deepStrictEqual(
+    shouldRunSmartVerification({ backgroundStallSteps: 1 }),
+    { needed: true, reasons: ['background_stall_recovery'] }
+  );
+
+  let sleepCalls = 0;
+  let stepReads = 0;
+  let hydrated = false;
+  const container = {
+    _top: 0,
+    scrollHeight: 1500,
+    clientHeight: 500,
+    get scrollTop() { return this._top; },
+    set scrollTop(v) {
+      this._top = Math.max(0, Math.min(v, this.scrollHeight - this.clientHeight));
+      if (this._top > 200 && stepReads >= 2) hydrated = true;
+    },
+    dispatchEvent() {}
+  };
+  const fakeDoc = {
+    hidden: true,
+    body: container,
+    querySelector: () => container,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const baseRows = [
+    { id: 'bg1', domId: 'bg1', type: 'text', text: 'msg 1', sender: 'A', isMe: false, timestamp: '2026-12-25T10:00:00.000Z' },
+    { id: 'bg2', domId: 'bg2', type: 'text', text: 'msg 2', sender: 'Me', isMe: true, timestamp: '2026-12-25T10:01:00.000Z' }
+  ];
+  const laterRows = [
+    ...baseRows,
+    { id: 'bg3', domId: 'bg3', type: 'text', text: 'msg 3', sender: 'A', isMe: false, timestamp: '2026-12-25T10:02:00.000Z' }
+  ];
+  const adapter = {
+    name: 'WhatsApp',
+    resetSessionDates() {},
+    resetAuditStats() {},
+    getChatName: () => 'BgTest',
+    detectChatType: () => 'one-to-one',
+    detectMyProfileName: () => 'Me',
+    hasReachedBottom: (c) => ({ reached: c.scrollTop + c.clientHeight >= c.scrollHeight - 6 }),
+    extractMessages: () => {
+      stepReads++;
+      return hydrated ? laterRows.map(r => ({ ...r })) : baseRows.map(r => ({ ...r }));
+    }
+  };
+  const prevMO = globalThis.MutationObserver;
+  const prevEv = globalThis.Event;
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.Event = globalThis.Event || class {};
+
+  try {
+    const session = new ScanSession(() => {}, {
+      adapter,
+      container,
+      doc: fakeDoc,
+      sleep: async () => { sleepCalls++; }
+    });
+    session.state = 'ready';
+    session.beginningReached = true;
+    const res = await session.startReading({});
+    assert.ok(sleepCalls > 0, 'Hidden tab scan must route delays through env.sleep');
+    assert.strictEqual(res.integrity.audit.wasBackgrounded, true);
+    assert.strictEqual(res.messages.length, 3, 'Hydration guard nudge must capture bg3');
+  } finally {
+    globalThis.MutationObserver = prevMO;
+    globalThis.Event = prevEv;
+  }
+});
+
+test('WhatsAppAdapter caches _lastValidPaneRect when background pane rect collapses to width 0', () => {
+  const LEFT_RECT = { left: 16, right: 260, width: 244, top: 0, bottom: 40, height: 40 };
+  const RIGHT_RECT = { left: 240, right: 484, width: 244, top: 0, bottom: 40, height: 40 };
+  const r1 = makeNode('div', {
+    attrs: { 'data-id': 'false_1@c.us_A' },
+    classes: ['message-in'],
+    children: [makeNode('div', { attrs: { 'data-testid': 'msg-container' }, rect: LEFT_RECT, children: [makeNode('span', { classes: ['selectable-text'], text: 'hi' })] })]
+  });
+  const r2 = makeNode('div', {
+    attrs: { 'data-id': 'true_1@c.us_B' },
+    classes: ['message-out'],
+    children: [makeNode('div', { attrs: { 'data-testid': 'msg-container' }, rect: RIGHT_RECT, children: [makeNode('span', { classes: ['selectable-text'], text: 'hello' })] })]
+  });
+  let paneWidth = 500;
+  const scroller = makeNode('div', {
+    attrs: { 'data-testid': 'conversation-panel-messages' },
+    scrollHeight: 1000,
+    clientHeight: 500,
+    overflowY: 'auto',
+    children: [r1, r2]
+  });
+  scroller.getBoundingClientRect = () => ({ left: 0, right: paneWidth, width: paneWidth, top: 0, bottom: 500, height: 500 });
+  const main = makeNode('div', { attrs: { id: 'main' }, children: [scroller] });
+  const doc = {
+    body: main,
+    querySelector: (s) => matchesSelectorChain(main, s) ? main : main.querySelector(s),
+    querySelectorAll: (s) => main.querySelectorAll(s)
+  };
+
+  const wa = new WhatsAppAdapter();
+  const visible = wa.extractMessages(doc);
+  assert.strictEqual(visible[0].dirVotes.geometry, false);
+  assert.strictEqual(visible[1].dirVotes.geometry, true);
+
+  // Now simulate background tab where pane rect collapses to width 0
+  paneWidth = 0;
+  const hiddenMsgs = wa.extractMessages(doc);
+  assert.strictEqual(hiddenMsgs[0].dirVotes.geometry, false, 'Must keep geometry vote using cached _lastValidPaneRect');
+  assert.strictEqual(hiddenMsgs[1].dirVotes.geometry, true, 'Must keep geometry vote using cached _lastValidPaneRect');
 });
 
 (async () => {

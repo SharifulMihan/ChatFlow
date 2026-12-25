@@ -38,6 +38,7 @@ export class WhatsAppAdapter extends BaseAdapter {
     this.detectedDateFormat = null;
     this.activeDateSeparator = null;
     this.groupJidNames = new Map();
+    this._lastValidPaneRect = null;
     this.resetAuditStats();
 
     this.selectors = {
@@ -406,21 +407,23 @@ export class WhatsAppAdapter extends BaseAdapter {
     }
 
     // 2. scrollTop <= 2 and no older messages trigger present
+    const minZeroChecks = tracker?.isBackground ? 4 : 2;
+    const minStableChecks = tracker?.isBackground ? 5 : 3;
     const hasOlderTrigger = doc ? !!this.findOlderMessagesTrigger(doc) : false;
     if (container.scrollTop <= 2 && !hasOlderTrigger) {
-      if (tracker && tracker.scrollTopZeroChecks >= 2) {
+      if (tracker && tracker.scrollTopZeroChecks >= minZeroChecks) {
         return { reached: true, reason: 'whatsapp_top_idle' };
       }
     }
 
-    // 3. Static message signature for 3 checks
+    // 3. Static message signature for consecutive checks
     if (tracker) {
       const firstRow = doc?.querySelector(this.selectors.messageRow.primary) || container.querySelector?.('[data-id]');
       if (firstRow) {
         const sig = (firstRow.getAttribute?.('data-id') || firstRow.innerText || '').slice(0, 40) + '@' + (firstRow.offsetTop || 0);
         if (tracker.lastTopSig && tracker.lastTopSig === sig) {
           tracker.topStableCount = (tracker.topStableCount || 0) + 1;
-          if (tracker.topStableCount >= 3 && !hasOlderTrigger) {
+          if (tracker.topStableCount >= minStableChecks && !hasOlderTrigger) {
             return { reached: true, reason: 'top_element_static_3_checks' };
           }
         } else {
@@ -552,28 +555,36 @@ export class WhatsAppAdapter extends BaseAdapter {
 
   async scrollToLoadOlder(container, doc = document, onProgress = () => {}, ctrl = null) {
     const isStopped = () => !!(ctrl?.cancelled || ctrl?.finalized || ctrl?.signal?.aborted);
-    const waitMs = (ms) => new Promise(resolve => {
-      if (isStopped()) { resolve(); return; }
-      const sig = ctrl?.signal;
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(t);
-        if (sig && typeof sig.removeEventListener === 'function') {
-          try { sig.removeEventListener('abort', finish); } catch (_) {}
-        }
-        resolve();
-      };
-      if (sig && typeof sig.addEventListener === 'function') {
-        try { sig.addEventListener('abort', finish, { once: true }); } catch (_) {}
+    const waitMs = (ms) => {
+      if (isStopped()) return Promise.resolve();
+      if (typeof ctrl?.sleepFn === 'function') {
+        return Promise.resolve(ctrl.sleepFn(ms, ctrl.signal, ctrl));
       }
-      const t = setTimeout(finish, ms);
-    });
+      return new Promise(resolve => {
+        const sig = ctrl?.signal;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          if (sig && typeof sig.removeEventListener === 'function') {
+            try { sig.removeEventListener('abort', finish); } catch (_) {}
+          }
+          resolve();
+        };
+        if (sig && typeof sig.addEventListener === 'function') {
+          try { sig.addEventListener('abort', finish, { once: true }); } catch (_) {}
+        }
+        const t = setTimeout(finish, ms);
+      });
+    };
 
-    // 1. Scroll container to top
+    // 1. Scroll container to top (and nudge with wheel event for background virtualizers)
     container.scrollTop = 0;
     container.dispatchEvent(new Event('scroll', { bubbles: true }));
+    if (typeof WheelEvent === 'function') {
+      try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true })); } catch (_) {}
+    }
 
     if (isStopped()) {
       return { newMessagesFound: false, atTop: false };
@@ -602,11 +613,7 @@ export class WhatsAppAdapter extends BaseAdapter {
     }
 
     // 3. Normal scroll wait with immediate signal abort
-    for (let i = 0; i < 4; i++) {
-      if (isStopped()) break;
-      await waitMs(110);
-      if (isStopped()) break;
-    }
+    await waitMs(440);
 
     if (isStopped()) {
       return { newMessagesFound: false, atTop: false };
@@ -719,6 +726,22 @@ export class WhatsAppAdapter extends BaseAdapter {
       for (const el of roleRows) addIfNew(el);
     } catch (_) {}
 
+    // Broader date separator discovery: also inspect direct children of [role="application"]
+    // or the common parent of [data-id] elements when [role="row"] is absent or has no separators
+    const hasRowSeparators = orderedRows.some(r => {
+      if (r.getAttribute?.('data-id') || r.querySelector?.('[data-id]')) return false;
+      const txt = (r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
+      return Boolean(txt && txt.length <= 40 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY'));
+    });
+
+    if (orderedRows.length === 0 || !hasRowSeparators) {
+      try {
+        const appEl = scope.querySelector?.('[role="application"]');
+        const appChildren = appEl?.children || [];
+        for (const ch of appChildren) addIfNew(ch);
+      } catch (_) {}
+    }
+
     // Fallback/supplement: collect message rows directly
     const msgRows = [];
     for (const sel of [this.selectors.messageRow.primary, ...this.selectors.messageRow.fallbacks]) {
@@ -732,6 +755,15 @@ export class WhatsAppAdapter extends BaseAdapter {
             msgRows.push(el);
           }
           if (msgRows.length > 0) break;
+        }
+      } catch (_) {}
+    }
+
+    if (msgRows.length > 0 && !orderedRows.some(r => !r.getAttribute?.('data-id') && !r.querySelector?.('[data-id]'))) {
+      try {
+        const parent = msgRows[0]?.parentElement;
+        if (parent?.children && parent.children.length > msgRows.length) {
+          for (const ch of parent.children) addIfNew(ch);
         }
       } catch (_) {}
     }
@@ -765,11 +797,15 @@ export class WhatsAppAdapter extends BaseAdapter {
     const chatType = this.detectChatType(doc);
     const profileName = this.detectMyProfileName(doc);
     const pane = this.getScrollContainer(doc);
+    const rawRect = pane && pane.getBoundingClientRect ? pane.getBoundingClientRect() : null;
+    if (rawRect && rawRect.width > 100) {
+      this._lastValidPaneRect = rawRect;
+    }
     const context = {
       chatName: chatName && chatName !== 'WhatsApp chat' ? chatName : null,
       chatType,
       myName: profileName,
-      paneRect: pane && pane.getBoundingClientRect ? pane.getBoundingClientRect() : null
+      paneRect: (rawRect && rawRect.width > 100) ? rawRect : (this._lastValidPaneRect || null)
     };
 
     const messages = [];
@@ -944,6 +980,7 @@ export class WhatsAppAdapter extends BaseAdapter {
     }
 
     const tag = (node.tagName || '').toUpperCase();
+    if (tag === 'SVG' || tag === 'TITLE' || tag === 'STYLE' || tag === 'SCRIPT' || tag === 'NOSCRIPT') return '';
     if (tag === 'BR') return '\n';
     if (tag === 'IMG') {
       const plain = node.getAttribute?.('data-plain-text') || '';
@@ -1216,17 +1253,22 @@ export class WhatsAppAdapter extends BaseAdapter {
     if (rawPreSender) {
       rawPreSender = this._stripLeadingTilde(rawPreSender);
     }
+    if (timestamp) {
+      // Track the real conversation date so subsequent media/document messages inherit it
+      this.activeDateSeparator = timestamp;
+    }
 
     // Bubble time fallback when data-pre-plain-text is absent
+    // NEVER fall back to new Date() (today) — defer undated leading rows to scanner.js _finalize
     let timestampApproximate = false;
+    let bubbleTime = null;
     if (!timestamp) {
-      const bubbleTime = this.extractBubbleTime(el, quoteEl);
-      if (bubbleTime) {
-        const baseRef = this.activeDateSeparator || new Date();
-        const combined = parseDateSeparatorText(bubbleTime, this.detectedDateFormat || 'MDY', null, baseRef);
+      bubbleTime = this.extractBubbleTime(el, quoteEl);
+      if (bubbleTime && this.activeDateSeparator) {
+        const combined = parseDateSeparatorText(bubbleTime, this.detectedDateFormat || 'MDY', null, this.activeDateSeparator);
         if (combined) {
           timestamp = combined;
-          timestampApproximate = !this.activeDateSeparator;
+          timestampApproximate = false;
         }
       }
     }
@@ -1317,6 +1359,7 @@ export class WhatsAppAdapter extends BaseAdapter {
       fingerprint,
       timestamp: timestamp ? timestamp.toISOString() : null,
       timestampApproximate,
+      bubbleTime: (!timestamp && bubbleTime) ? bubbleTime : null,
       sender,
       senderRaw,
       text,
@@ -1352,19 +1395,43 @@ export class WhatsAppAdapter extends BaseAdapter {
     return cand || el;
   }
 
-  /** Background colour of the bubble (first non-transparent colour from bubble up to the row). */
+  /** Background colour of the bubble (first non-transparent colour from bubble up to the row, or inner wrapper). */
   getBubbleColor(el, quoteEl = null) {
+    const parseColor = (node) => {
+      if (!node) return null;
+      const bg = getComputedStyle(node).backgroundColor || '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (m && (m[4] === undefined || parseFloat(m[4]) > 0.5)) {
+        return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
+      }
+      return null;
+    };
+
     try {
       if (typeof getComputedStyle !== 'function') return null;
-      let node = this.findBubble(el, quoteEl);
+      const startBubble = this.findBubble(el, quoteEl);
+      let node = startBubble;
       for (let i = 0; node && i < 6; i++) {
-        const bg = getComputedStyle(node).backgroundColor || '';
-        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (m && (m[4] === undefined || parseFloat(m[4]) > 0.5)) {
-          return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
-        }
+        const col = parseColor(node);
+        if (col) return col;
         if (node === el) break;
         node = node.parentElement;
+      }
+
+      // Check up to 2 levels of immediate non-quote children inside the bubble
+      const queue = [];
+      for (const ch of startBubble?.children || []) {
+        if (!quoteEl || !this._isInside(ch, quoteEl)) queue.push({ node: ch, depth: 1 });
+      }
+      while (queue.length > 0) {
+        const { node: cur, depth } = queue.shift();
+        const col = parseColor(cur);
+        if (col) return col;
+        if (depth < 2) {
+          for (const ch of cur?.children || []) {
+            if (!quoteEl || !this._isInside(ch, quoteEl)) queue.push({ node: ch, depth: depth + 1 });
+          }
+        }
       }
     } catch (_) {}
     return null;
@@ -1549,7 +1616,17 @@ export class WhatsAppAdapter extends BaseAdapter {
 
     if (matchOutsideQuote('[data-testid="audio-player"], [data-icon*="audio-play"], [data-icon*="ptt"], [data-testid="ptt-play"], button[aria-label*="Play voice" i]')) return 'voice';
     if (matchOutsideQuote('[data-testid="sticker"], [data-icon*="sticker"], [class*="sticker"], img[aria-label*="Sticker" i]')) return 'sticker';
-    if (matchOutsideQuote('[data-testid="media-play"], video')) return 'video';
+    if (matchOutsideQuote('[data-testid="media-play"], video, [data-icon*="play-arrow"], [data-icon*="video-pip"], [data-icon*="ic-pip"], [aria-label*="Play video" i]')) return 'video';
+
+    // Modern WhatsApp Web video icon SVG <title> fallback (e.g. wds-ic-pip-*, ic-play-arrow-filled)
+    try {
+      const svgTitles = el.querySelectorAll?.('svg title') || [];
+      for (const t of svgTitles) {
+        if (quoteEl && this._isInside(t, quoteEl)) continue;
+        const txt = (t.textContent || '').trim();
+        if (/^(?:wds-ic-pip|ic-play-arrow|media-play)/i.test(txt)) return 'video';
+      }
+    } catch (_) {}
 
     // Image check: ignore avatars, small icons, and inline emoji <img>
     try {
@@ -1571,7 +1648,20 @@ export class WhatsAppAdapter extends BaseAdapter {
 
     if (matchOutsideQuote('[data-testid="document-thumb"], [data-icon*="document"]')) return 'file';
     if (matchOutsideQuote('[data-testid="location-thumb"], [data-icon*="location"]')) return 'location';
-    if (matchOutsideQuote('[data-testid="vcard-container"], [data-icon="contact"]')) return 'contact';
+    if (matchOutsideQuote('[data-testid="vcard-container"], [data-icon="contact"], [aria-label*="View business" i]')) return 'contact';
+    // Modern WhatsApp business/contact cards with action buttons ("Message" + "View business" / "Add to contacts")
+    try {
+      const btnTexts = Array.from(el.querySelectorAll?.('button, [role="button"]') || [])
+        .filter(b => !quoteEl || !this._isInside(b, quoteEl))
+        .map(b => (b.innerText || b.textContent || '').trim().toLowerCase());
+      if (btnTexts.some(t => t === 'view business' || t === 'add to contacts')) {
+        return 'contact';
+      }
+      const nonQuoteText = this._getNonQuoteText(el, quoteEl);
+      if (/view\s+business\b/i.test(nonQuoteText) || (/add\s+to\s+contacts\b/i.test(nonQuoteText) && /message/i.test(nonQuoteText))) {
+        return 'contact';
+      }
+    } catch (_) {}
     if (matchOutsideQuote('[data-testid="poll-container"], [data-icon*="poll"]')) return 'poll';
     if (matchOutsideQuote('[data-icon*="missed-call"], [data-icon="call"], [data-icon*="video-call"]')) return 'call';
     return null;
@@ -1623,6 +1713,45 @@ export class WhatsAppAdapter extends BaseAdapter {
     return parts.join('\n').trim();
   }
 
+  extractDocumentFilename(el, quoteEl = null, senderHeaderEl = null) {
+    if (!el) return '';
+    const excludeEls = [quoteEl, senderHeaderEl].filter(Boolean);
+    const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+    if (metaEl) excludeEls.push(metaEl);
+
+    const metadataOnlyRx = /^(?:\d+\s+pages?|\d+(?:\.\d+)?\s*(?:kb|mb|gb|bytes?|b)|pdf|pptx?|docx?|xlsx?|csv|txt|zip|rar|7z|doc|ppt|xls)$/i;
+    const hasExtRx = /\.[a-z0-9]{2,5}$/i;
+    const seen = new Set();
+    const candidates = [];
+
+    const addFrom = (sel) => {
+      try {
+        const nodes = el.querySelectorAll?.(sel) || [];
+        for (const n of nodes) {
+          if (excludeEls.some(ex => ex && (ex === n || this._isInside(n, ex)))) continue;
+          const raw = this._stripInvisible(n.getAttribute?.('title') || n.innerText || n.textContent || '').trim();
+          if (!raw || raw.length > 180) continue;
+          if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/i.test(raw)) continue;
+          if (seen.has(raw)) continue;
+          seen.add(raw);
+          candidates.push(raw);
+        }
+      } catch (_) {}
+    };
+
+    addFrom('[data-testid="document-name"]');
+    addFrom('[data-testid="document-thumb"] span[title]');
+    addFrom('[data-testid="document-thumb"] span[dir="auto"]');
+    addFrom('span[title]');
+    addFrom('span[dir="auto"]');
+
+    if (candidates.length === 0) return '';
+    const withExt = candidates.find(c => hasExtRx.test(c) && !metadataOnlyRx.test(c));
+    if (withExt) return withExt;
+    const nonMeta = candidates.find(c => !metadataOnlyRx.test(c));
+    return nonMeta || candidates[0];
+  }
+
   extractText(el, type, quoteEl = null, senderHeaderEl = null) {
     switch (type) {
       case 'voice': {
@@ -1640,8 +1769,7 @@ export class WhatsAppAdapter extends BaseAdapter {
         return cap ? `[image] ${cap}` : '[image]';
       }
       case 'file': {
-        const nameEl = el.querySelector?.('[data-testid="document-thumb"] span[title], [data-testid="document-name"]');
-        const fname = nameEl ? (nameEl.getAttribute('title') || nameEl.textContent || '').trim() : '';
+        const fname = this.extractDocumentFilename(el, quoteEl, senderHeaderEl);
         const cap = this.extractCaptionText(el, quoteEl, senderHeaderEl);
         if (fname) {
           return cap && cap !== fname ? `[document: ${fname}] ${cap}` : `[document: ${fname}]`;

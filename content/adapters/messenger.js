@@ -265,20 +265,22 @@ export class MessengerAdapter extends BaseAdapter {
     }
 
     // 2. scrollTop <= 2 and verified idle
+    const minZeroChecks = tracker?.isBackground ? 4 : 2;
+    const minStableChecks = tracker?.isBackground ? 5 : 3;
     if (container.scrollTop <= 2) {
-      if (tracker && tracker.scrollTopZeroChecks >= 2) {
+      if (tracker && tracker.scrollTopZeroChecks >= minZeroChecks) {
         return { reached: true, reason: 'scrollTop_zero_idle' };
       }
     }
 
-    // 3. First visible message position & signature static for 3 consecutive checks
+    // 3. First visible message position & signature static for consecutive checks
     if (tracker) {
       const firstRow = container.querySelector('[role="row"], [role="gridcell"], div[dir="auto"]');
       if (firstRow) {
         const sig = (firstRow.innerText || firstRow.textContent || '').slice(0, 40) + '@' + firstRow.offsetTop;
         if (tracker.lastTopSig && tracker.lastTopSig === sig) {
           tracker.topStableCount = (tracker.topStableCount || 0) + 1;
-          if (tracker.topStableCount >= 3) {
+          if (tracker.topStableCount >= minStableChecks) {
             return { reached: true, reason: 'top_element_static_3_checks' };
           }
         } else {
@@ -310,36 +312,40 @@ export class MessengerAdapter extends BaseAdapter {
 
   async scrollToLoadOlder(container, _doc = document, _onProgress = () => { }, ctrl = null) {
     const isStopped = () => !!(ctrl?.cancelled || ctrl?.finalized || ctrl?.signal?.aborted);
-    const waitMs = (ms) => new Promise(resolve => {
-      if (isStopped()) { resolve(); return; }
-      const sig = ctrl?.signal;
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(t);
-        if (sig && typeof sig.removeEventListener === 'function') {
-          try { sig.removeEventListener('abort', finish); } catch (_) { }
-        }
-        resolve();
-      };
-      if (sig && typeof sig.addEventListener === 'function') {
-        try { sig.addEventListener('abort', finish, { once: true }); } catch (_) { }
+    const waitMs = (ms) => {
+      if (isStopped()) return Promise.resolve();
+      if (typeof ctrl?.sleepFn === 'function') {
+        return Promise.resolve(ctrl.sleepFn(ms, ctrl.signal, ctrl));
       }
-      const t = setTimeout(finish, ms);
-    });
+      return new Promise(resolve => {
+        const sig = ctrl?.signal;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          if (sig && typeof sig.removeEventListener === 'function') {
+            try { sig.removeEventListener('abort', finish); } catch (_) { }
+          }
+          resolve();
+        };
+        if (sig && typeof sig.addEventListener === 'function') {
+          try { sig.addEventListener('abort', finish, { once: true }); } catch (_) { }
+        }
+        const t = setTimeout(finish, ms);
+      });
+    };
 
-    // Scroll up to trigger Messenger infinite load
+    // Scroll up to trigger Messenger infinite load (and nudge with wheel event for background virtualizers)
     container.scrollTop = 0;
     container.dispatchEvent(new Event('scroll', { bubbles: true }));
+    if (typeof WheelEvent === 'function') {
+      try { container.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true })); } catch (_) { }
+    }
 
     // Read-only safety rule: Messenger loads automatically via upward scroll.
     // Abort immediately on signal or stop flag.
-    for (let i = 0; i < 4; i++) {
-      if (isStopped()) break;
-      await waitMs(110);
-      if (isStopped()) break;
-    }
+    await waitMs(440);
 
     if (isStopped()) {
       return { newMessagesFound: false, atTop: false };
