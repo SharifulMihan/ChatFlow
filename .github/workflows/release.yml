@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify tag matches manifest version
+        id: version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          MANIFEST_VERSION="$(node -p "JSON.parse(require('fs').readFileSync('manifest.json','utf8')).version")"
+          echo "Tag version: ${TAG_VERSION}"
+          echo "Manifest version: ${MANIFEST_VERSION}"
+          if [ "${TAG_VERSION}" != "${MANIFEST_VERSION}" ]; then
+            echo "::error::Tag version (${TAG_VERSION}) does not match manifest.json (${MANIFEST_VERSION})"
+            exit 1
+          fi
+          echo "version=${MANIFEST_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run checks and unit tests
+        run: npm test
+
+      - name: Build release ZIP
+        run: npm run build:zip
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${{ steps.version.outputs.version }}" node --input-type=module -e '
+            import fs from "node:fs";
+            const version = process.env.VERSION;
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const startIdx = lines.findIndex(l => l.startsWith("## [" + version + "]"));
+            let notes = "Release ChatFlow v" + version;
+            if (startIdx >= 0) {
+              const rest = lines.slice(startIdx + 1);
+              const nextIdx = rest.findIndex(l => /^## \[/.test(l));
+              notes = (nextIdx >= 0 ? rest.slice(0, nextIdx) : rest).join("\n").trim() || notes;
+            }
+            fs.writeFileSync("/tmp/release-notes.md", notes + "\n", "utf8");
+          '
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          ZIP_FILE="chatflow-v${VERSION}.zip"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${ZIP_FILE}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_FILE}" \
+              --title "ChatFlow ${GITHUB_REF_NAME}" \
+              --notes-file /tmp/release-notes.md
+          fi

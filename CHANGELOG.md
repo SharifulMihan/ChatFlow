@@ -5,33 +5,41 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-25
+
 ### Highlights
-- **Stronger security, privacy & MV3 minimalism**: Removed unnecessary `tabs`/`activeTab`/`downloads` permissions, narrowed `host_permissions` to HTTPS origins, eliminated inline PDF `<script>` tags via `sidepanel/print.js`, and redacted `chatName` from copied error details.
-- **New structured exports & filters**: Added Markdown (`.md`) and JSON (`.json`) exports, a participant include/exclude filter, distinct Plain-text layout rendering in `.docx`/`.pdf`/preview, and persisted export preferences (with `"Group messages by sender"` still defaulting OFF).
-- **Lighter runtime & cross-platform CI**: Replaced 2.2s `executeScript` polling with `GET_CHAT_INFO` messaging and a header-scoped observer, migrated unit tests to pure-Node ZIP reading in `tests/`, and added `LICENSE`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`, and GitHub Actions CI.
-- **Full i18n, RTL & keyboard accessibility**: Reached 100% key parity (156 keys) across all 11 locales, added Arabic RTL direction & logical CSS properties, and added `:focus-visible` outlines plus modal focus traps.
+- **Higher WhatsApp group scanning accuracy**: Fixed scroll-container selection, `@g.us` group detection, modern `.quoted-mention` reply isolation, inline emoji `<img alt>` preservation, unsaved phone/authorJid correlation, and date separator + bubble time fallback.
+- **Instant chat switching**: Added resilient multi-trigger observers (including `#main` parent remount detection, attribute watching, click/keyboard intent triggers, and a safety watchdog) so ChatFlow immediately clears old scans and updates to the newly opened chat.
+- **Per-tab isolated side panels**: Removed the global default side panel so ChatFlow opens only on the tab where you launch it, with fully isolated per-tab session storage (`tab_<id>_*`), message filtering, and automatic cleanup on tab close.
+- **Security, structured exports & full i18n/RTL**: Minimal MV3 permissions, CSP-compliant PDF printing (`sidepanel/print.js`), Markdown (`.md`) and JSON (`.json`) exports, participant filters, persisted export prefs, and 100% key parity across 11 locales.
 
 ### Added
 - **Markdown & JSON Exporters**: Added `lib/exporter-structured.js` (`buildMarkdownContent`, `downloadMarkdown`, `buildJsonContent`, `downloadJson`) with clean metadata headers, dynamic versioning, and stripping of internal `dirVotes`/`fingerprint`/`_origSender` fields.
 - **Participant Filter & Export Prefs**: Added collapsible `#exp-filter-participants-details` checkbox filter (`includeSenders`) and persisted `chatflow_export_prefs` in `chrome.storage.local` (strictly excluding `groupBySender`).
 - **CSP-Compliant PDF Print Script**: Added `sidepanel/print.js` with sticky `.print-toolbar.no-print` buttons (`#cf-print-btn`, `#cf-close-btn`) and safe auto-print fallback.
-- **Legal, Privacy & CI**: Added `LICENSE` (MIT), `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`, `.github/workflows/ci.yml`, `tests/helpers/zip.js`, and `tests/test_release_readiness.js`.
+- **Legal, Privacy & CI/Release Automation**: Added `LICENSE` (MIT), `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `tests/helpers/zip.js`, `tests/test_release_readiness.js`, and `tests/test_accuracy_and_chat_switch.js`.
 - **On-Demand Chat Info & Modal Focus Trap**: Added `GET_CHAT_INFO` handler in `content/content-script.js` and reusable `trapModalFocus`/`releaseModalFocus` helpers for `#direction-backdrop` and `#popover-backdrop`.
+- **Per-Tab Session Isolation**: Added `configureDefaultSidePanel()`, `openSidePanelForTab()`, `getTabSessionKey()`, `clearTabSession()`, `chrome.tabs.onRemoved` cleanup, `parseBoundTabId()`, `getBoundTab()`, and `shouldAcceptTabMessage()`.
+- **Phone Number Fallback Sender Support**: Added `isPhoneNumberLike()` in `content/selectors.js` and expanded `LOCALIZED_SYSTEM_PATTERNS` for WhatsApp group system notices (`created group`, `changed this/the group`, `pinned a message`, `security code changed`).
 
 ### Changed
-- **Minimal MV3 Manifest**: Narrowed `permissions` to `["storage", "sidePanel", "scripting"]`, `host_permissions` to HTTPS origins, and `web_accessible_resources` strictly to the 7 `content/` modules.
+- **Minimal MV3 Manifest & Per-Tab Side Panel**: Narrowed `permissions` to `["storage", "sidePanel", "scripting"]`, `host_permissions` to HTTPS origins, `web_accessible_resources` strictly to origin-only patterns for the 7 `content/` modules, and removed global `side_panel.default_path`.
 - **Slimmed Release Packaging**: Excluded `CHANGELOG.md`, `icons/promo-*.png`, `icons/screenshot-*.png`, `icons/*.svg`, and unused `sidepanel/sidepanel.css` from release ZIPs; synced and validated `package-lock.json` in `scripts/version-manager.js`.
 - **Cross-Platform Test Layout**: Moved canonical tests from `scratch/` to `tests/` (pure-Node `zlib`), migrated `gen_locales.js` to ESM `scripts/gen-locales.js`, and removed obsolete `scratch/`, `AUDIT.md`, `NOTES.md`, `PROGRESS.md`, and `sidepanel/sidepanel.css`.
-- **Observer & Error Efficiency**: Scoped content-script `MutationObserver` to the active chat header (with throttled bootstrap fallback), restricted error capture to extension-origin events, and relaxed sidepanel polling to `3000ms` only in `select-chat` / `not-supported` states.
+- **Resilient Observer & Error Efficiency**: Added `#main` parent remount observer, header attribute watching, click/keyboard triggers, and 750ms watchdog in `content/content-script.js`, restricted error capture to extension-origin events, and updated sidepanel chat-switch fallback polling to `1500ms`.
+- **Group-Aware Scan Health**: Updated `renderCompleteCard()` to display `N participants identified (...)` for group chats and warn on unresolved `"Contact"` fallbacks.
 - **Settings Accessibility**: Promoted `#tab-settings` to a top-level section accessible before scanning with a Back button while blocking entry mid-scan.
 - **Full Localization & RTL**: Expanded all 11 `_locales/*/messages.json` files to 156 keys, set `document.documentElement.dir`/`lang` in `applyI18n()`, converted directional CSS to logical properties, and added `:focus-visible` outlines.
 
 ### Fixed
+- **WhatsApp Group Scanning Accuracy**: Fixed `getScrollContainer()` to walk up from message rows to the real scrollable ancestor, updated `detectChatType()` with `@g.us` protocol ground truth and full header subtitle inspection, added modern `.quoted-mention` reply detection, preserved inline `<img alt>` emojis and `<br>` breaks, removed Messenger's `cleanMessageText()` from WhatsApp messages, added visible group sender header + `authorJid` correlation across `whatsapp.js` and `direction.js`, tracked date separators in DOM order with bubble-time fallback, recovered interior lazy-rendered rows in `mergeSnapshot()` Pass 2, and enabled Smart Verification (Pass 2) on WhatsApp when triggered.
+- **Instant Chat Switching**: Rewrote `handleChatChanged()` to immediately clear stale scan state, close open modals, reset rail navigation, and transition out of `state-complete` into `state-ready` (or `state-select-chat`), while ignoring redundant same-chat events and never interrupting active scan phases.
+- **Cross-Tab Side Panel Bleed**: Pinned each side panel instance strictly to its `?tabId=` parameter so switching browser tabs hides ChatFlow on unrelated tabs and opening ChatFlow on multiple WhatsApp/Messenger tabs keeps every instance independent.
 - **Local Date Filter & Midnight Rollover**: Replaced UTC `.toISOString().slice(0, 10)` date defaults with `formatLocalDateInput()`, parsed `YYYY-MM-DD` filter bounds in local time (`00:00:00.000` / `23:59:59.999`), and added `+1` day rollover for time-only separators crossing midnight.
 - **Plain-Text Layout & Word TOC Fields**: Implemented distinct monospace plain rendering in `.docx`, `.pdf`, and live preview, and set `features: { updateFields: true }` in `.docx` exports spanning >3 months.
 - **Service Worker Quota & Icon Sync**: Compacted session-cached messages (stripping `dirVotes`/`fingerprint`), skipped session caching gracefully above quota without throwing, added `lastError` checks, and used root-relative per-tab icon paths.
-- **WhatsApp Accuracy & Captions**: Added MDY/DMY batch date format detection, rejected `'WhatsApp chat'` fallback in `healthCheck()`, and preserved captions on photos/videos/files.
-- **Sidepanel Bugs & Undefined CSS Vars**: Fixed `conf.me`/`conf.contact` property mismatch in `applyInMemoryDirectionUpdate()`, removed duplicate `SCAN_PROGRESS` re-broadcasts, replaced undefined `--border` and `--surface-inner` variables, and wired `#setting-debug-mode` to `SET_DEBUG` and scan messages.
+- **WhatsApp Captions & Date Format**: Added MDY/DMY batch date format detection, rejected `'WhatsApp chat'` fallback in `healthCheck()`, and preserved captions on photos/videos/files.
+- **Sidepanel Bugs & Undefined CSS Vars**: Fixed `conf.me`/`conf.contact` property mismatch in `applyInMemoryDirectionUpdate()`, removed duplicate `SCAN_PROGRESS` re-broadcasts, replaced undefined `--border` and `--surface-inner` variables, guarded `document.activeElement` in `prefillMyNameUi()`, removed unused `lastReportedChatName`, and wired `#setting-debug-mode` to `SET_DEBUG` and scan messages.
 
 ## [2.5.0] - 2026-11-14
 
