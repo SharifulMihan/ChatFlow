@@ -65,8 +65,33 @@ const AppState = {
   ERROR: 'error'
 };
 
+function parseBoundTabId(searchStr = (typeof window !== 'undefined' && window.location ? window.location.search : '')) {
+  if (!searchStr || typeof searchStr !== 'string') return null;
+  try {
+    const params = new URLSearchParams(searchStr);
+    const raw = params.get('tabId');
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const n = parseInt(raw, 10);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+let boundTabId = parseBoundTabId();
 let currentTab = null;
 let currentPlatform = 'WhatsApp';
+
+function getEffectiveTabId() {
+  return boundTabId != null ? boundTabId : (currentTab?.id ?? null);
+}
+
+function shouldAcceptTabMessage(senderTabId, targetTabId = getEffectiveTabId()) {
+  if (senderTabId != null && targetTabId != null && senderTabId !== targetTabId) {
+    return false;
+  }
+  return true;
+}
 let currentChatKey = '';
 let lastChatChangedAt = 0;
 let cachedMessages = null;
@@ -430,53 +455,26 @@ function updateToolbarIcon(platformKey, tabId = currentTab?.id) {
 }
 
 /**
- * Robustly find an open WhatsApp or Messenger tab.
+ * Return ONLY this side panel instance's bound tab.
+ * Never queries or jumps across other background tabs.
  */
-async function findSupportedTab() {
-  // 1. Check active tab in last focused window
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (getPlatformFromUrl(tab?.url)) return tab;
-  } catch (_) { }
+async function getBoundTab() {
+  if (boundTabId != null) {
+    try {
+      const tab = await chrome.tabs.get(boundTabId);
+      return tab || null;
+    } catch (_) {
+      return null;
+    }
+  }
 
-  // 2. Check active tab in current window
+  // Legacy / test fallback when opened without ?tabId=
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (getPlatformFromUrl(tab?.url)) return tab;
-  } catch (_) { }
-
-  // 3. Check any active tab in any window
-  try {
-    const activeTabs = await chrome.tabs.query({ active: true });
-    for (const t of activeTabs) {
-      if (getPlatformFromUrl(t?.url)) return t;
-    }
-  } catch (_) { }
-
-  // 4. Query specifically for known HTTPS platform URLs matching host_permissions
-  try {
-    const waTabs = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
-    if (waTabs && waTabs.length > 0) {
-      const active = waTabs.find(t => t.active);
-      return active || waTabs[0];
-    }
-  } catch (_) { }
-
-  try {
-    const msgrTabs = await chrome.tabs.query({
-      url: [
-        'https://www.messenger.com/*',
-        'https://www.facebook.com/messages/*',
-        'https://www.facebook.com/messages'
-      ]
-    });
-    if (msgrTabs && msgrTabs.length > 0) {
-      const active = msgrTabs.find(t => t.active);
-      return active || msgrTabs[0];
-    }
-  } catch (_) { }
-
-  return null;
+    return tab || null;
+  } catch (_) {
+    return null;
+  }
 }
 
 // ─── Version Management, What's New & Content Script Handshake ───────────────
@@ -751,7 +749,7 @@ async function getChatInfoFromPage(tabId, _platform) {
 
 async function init() {
   try {
-    currentTab = await findSupportedTab();
+    currentTab = await getBoundTab();
 
     if (!currentTab || !getPlatformFromUrl(currentTab.url)) {
       setPlatformTheme('neutral');
@@ -789,9 +787,10 @@ async function init() {
     $('top-chat-title').textContent = chatName;
     $('top-avatar').textContent = getInitials(chatName);
 
-    // Check existing scan data in session storage
+    // Check existing scan data in session storage (scoped strictly to this tab)
     const session = await chrome.runtime.sendMessage({
       type: 'GET_SESSION',
+      tabId: getEffectiveTabId(),
       keys: ['chatName', 'platform', 'stats', 'messages']
     });
 
@@ -902,7 +901,7 @@ async function prefillMyNameUi(platform = currentPlatform, detectedRaw = '') {
   const validDetected = validatePersonName(detectedRaw, { contactName }) || '';
   if (validDetected) lastPageDetectedMyName = validDetected;
   const fallbackDetected = validDetected || validatePersonName(cachedStats?.integrity?.pageDetectedMyName || lastPageDetectedMyName, { contactName }) || '';
-  const activeEl = document.activeElement?.id || '';
+  const activeEl = typeof document !== 'undefined' ? (document.activeElement?.id || '') : '';
   const currentTyped = ids => ids.map(id => $(id)?.value || '').find(v => v.trim());
   const valueToShow = saved || cleanUserMyNameSetting(currentTyped(['ready-my-name', 'scan-ready-my-name', 'exp-my-name'])) || fallbackDetected || '';
   syncMyNameInputs(valueToShow, ['ready-my-name', 'scan-ready-my-name', 'exp-my-name', 'setting-my-name'].includes(activeEl) ? activeEl : null);
@@ -1103,7 +1102,7 @@ async function startScan(opts = {}) {
 async function beginLoadHistory({ isLoadMore = false } = {}) {
   resetGroupBySenderToggle();
   if (!currentTab?.id) {
-    currentTab = await findSupportedTab();
+    currentTab = await getBoundTab();
     if (!currentTab) {
       setState(AppState.NOT_SUPPORTED);
       return;
@@ -1352,7 +1351,7 @@ async function runVerifyNow(hooks = {}) {
     btn.textContent = 'Verifying...';
   }
   try {
-    const tabId = hooks.tabId || currentTab?.id || (await findSupportedTab())?.id;
+    const tabId = hooks.tabId || currentTab?.id || (await getBoundTab())?.id;
     if (!tabId) throw new Error('No active WhatsApp or Messenger tab found.');
     if (!hooks.skipReadyCheck) {
       const handshake = await verifyContentScriptVersion(tabId);
@@ -1524,6 +1523,7 @@ async function finalizeAndSaveScan(payload, options = DEFAULT_EXPORT_OPTIONS, ho
       const saveResult = await chrome.runtime.sendMessage({
         type: 'SCAN_COMPLETE',
         payload: {
+          tabId: getEffectiveTabId(),
           messages: revived,
           chatName,
           platform,
@@ -2392,6 +2392,7 @@ async function applyInMemoryDirectionUpdate({ swap = false, meSide = null, myNam
   await chrome.runtime.sendMessage({
     type: 'SCAN_COMPLETE',
     payload: {
+      tabId: getEffectiveTabId(),
       messages: cachedMessages,
       chatName,
       platform,
@@ -3221,17 +3222,10 @@ function showToast(message) {
 
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (!shouldAcceptTabMessage(sender?.tab?.id)) return;
     if (msg?.type === 'SCAN_PROGRESS') {
       updateScanProgress(msg.payload);
     } else if (msg?.type === 'CHAT_CHANGED') {
-      if (sender?.tab?.id) {
-        if (currentTab?.id && sender.tab.id !== currentTab.id && !sender.tab.active) {
-          return;
-        }
-        if (sender.tab.active) {
-          currentTab = sender.tab;
-        }
-      }
       handleChatChanged(msg.payload);
     } else if (msg?.type === 'RUNTIME_ERROR') {
       recordStepError(`content:${msg.payload?.step || 'runtime'}`, msg.payload);
@@ -3475,7 +3469,7 @@ function startChatObserver() {
     const stateId = currentView?.id;
 
     if (stateId === 'state-select-chat' || stateId === 'state-not-supported') {
-      const tab = await findSupportedTab();
+      const tab = await getBoundTab();
       if (!tab) {
         if (stateId !== 'state-not-supported') init();
         return;
@@ -3483,6 +3477,10 @@ function startChatObserver() {
 
       currentTab = tab;
       const plat = getPlatformFromUrl(tab.url);
+      if (!plat) {
+        if (stateId !== 'state-not-supported') init();
+        return;
+      }
       setPlatformTheme(plat, tab.id);
       const info = await getChatInfoFromPage(currentTab.id, plat);
 
@@ -3617,13 +3615,13 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
           await chrome.tabs.sendMessage(currentTab.id, { type: 'CANCEL_SCAN' }).catch(() => { });
         }
 
-        await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION' }).catch(() => { });
+        await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION', tabId: getEffectiveTabId() }).catch(() => { });
         cachedMessages = null;
         cachedStats = null;
         currentScanPhase = 'idle';
         stopLoadingTimers();
 
-        currentTab = await findSupportedTab();
+        currentTab = await getBoundTab();
         if (!currentTab) {
           setState(AppState.NOT_SUPPORTED);
           return;
@@ -3702,7 +3700,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       container.textContent = 'Running diagnostics...';
 
       if (!currentTab?.id) {
-        currentTab = await findSupportedTab();
+        currentTab = await getBoundTab();
       }
       if (!currentTab?.id) {
         container.textContent = 'No active WhatsApp or Messenger tab found.';
@@ -3742,7 +3740,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
       try {
         if (!currentTab?.id) {
-          currentTab = await findSupportedTab();
+          currentTab = await getBoundTab();
         }
         if (!currentTab?.id) throw new Error('No active chat tab found.');
         const isReady = await ensureContentScriptReady(currentTab.id);
@@ -3843,7 +3841,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
       try {
         if (!currentTab?.id) {
-          currentTab = await findSupportedTab();
+          currentTab = await getBoundTab();
         }
         if (!currentTab?.id) {
           finishToReady({ beginningReached: false, reason: 'user_stop', oldestDate: lastOldestIso });
@@ -3919,7 +3917,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
     // Rescan actions
     const triggerFullRescan = async () => {
-      await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION' });
+      await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION', tabId: getEffectiveTabId() });
       cachedMessages = null;
       cachedStats = null;
       beginLoadHistory({ isLoadMore: false });
@@ -4102,7 +4100,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
     $('popover-confirm')?.addEventListener('click', async () => {
       closeClearPopover();
-      await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION' });
+      await chrome.runtime.sendMessage({ type: 'CLEAR_SESSION', tabId: getEffectiveTabId() });
       cachedMessages = null;
       cachedStats = null;
       const info = await getChatInfoFromPage(currentTab?.id, currentPlatform);
@@ -4124,7 +4122,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       }
       try {
         if (!currentTab?.id) {
-          currentTab = await findSupportedTab();
+          currentTab = await getBoundTab();
         }
         if (currentTab?.id) {
           await chrome.tabs.reload(currentTab.id);
@@ -4161,17 +4159,20 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       }
     });
 
-    // Chrome Tabs Change Listeners: instant theme and platform synchronization
+    // Chrome Tabs Change Listeners: strictly scoped to THIS panel's bound tab
     if (chrome.tabs?.onActivated) {
       chrome.tabs.onActivated.addListener(async (activeInfo) => {
+        const targetId = getEffectiveTabId();
+        if (!targetId || activeInfo.tabId !== targetId) return;
         if (currentScanPhase !== 'idle') return;
         try {
           const tab = await chrome.tabs.get(activeInfo.tabId);
           const plat = getPlatformFromUrl(tab?.url);
-          if (cachedMessages && cachedMessages.length > 0 && !plat) {
+          if (!plat) {
+            init();
             return;
           }
-          if (currentTab?.id === activeInfo.tabId && cachedMessages && cachedMessages.length > 0) {
+          if (cachedMessages && cachedMessages.length > 0) {
             const info = await getChatInfoFromPage(activeInfo.tabId, plat || currentPlatform);
             if (!info.hasOpenChat) {
               handleChatChanged({ hasOpenChat: false, platform: plat || currentPlatform });
@@ -4196,8 +4197,9 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     }
     if (chrome.tabs?.onUpdated) {
       chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+        const targetId = getEffectiveTabId();
+        if (!targetId || targetId !== tabId) return;
         if (currentScanPhase !== 'idle') return;
-        if (currentTab?.id !== tabId) return;
         if (changeInfo.url) {
           const plat = getPlatformFromUrl(changeInfo.url);
           setPlatformTheme(plat, tabId);
@@ -4218,12 +4220,13 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   });
 }
 
-function setPanelTestState({ messages, stats, platform, scanPhase, thoroughScan } = {}) {
+function setPanelTestState({ messages, stats, platform, scanPhase, thoroughScan, boundTabId: nextBoundTabId } = {}) {
   if (messages !== undefined) cachedMessages = messages;
   if (stats !== undefined) cachedStats = stats;
   if (platform !== undefined) currentPlatform = platform;
   if (scanPhase !== undefined) currentScanPhase = scanPhase;
   if (thoroughScan !== undefined) thoroughScanEnabled = Boolean(thoroughScan);
+  if (nextBoundTabId !== undefined) boundTabId = nextBoundTabId;
 }
 
 function getPanelTestState() {
@@ -4233,6 +4236,7 @@ function getPanelTestState() {
     currentPlatform,
     currentScanPhase,
     thoroughScanEnabled,
+    boundTabId,
     recordedErrors: recordedErrors.slice()
   };
 }
@@ -4271,5 +4275,7 @@ export {
   checkAndRenderWhatsNew,
   dismissWhatsNew,
   verifyContentScriptVersion,
-  handleChatChanged
+  handleChatChanged,
+  parseBoundTabId,
+  shouldAcceptTabMessage
 };

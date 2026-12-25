@@ -173,11 +173,64 @@ export async function runVersionMigrations({
   }
 }
 
+export const SESSION_FIELD_KEYS = ['messages', 'chatName', 'platform', 'stats'];
+
+export function getTabSessionKey(tabId, key) {
+  return tabId != null ? `tab_${tabId}_${key}` : key;
+}
+
+export function getTabSessionKeys(tabId, keys = SESSION_FIELD_KEYS) {
+  return keys.map(k => getTabSessionKey(tabId, k));
+}
+
+export function clearTabSession(tabId, storageSession = (typeof chrome !== 'undefined' ? chrome.storage?.session : null)) {
+  if (!storageSession) return Promise.resolve();
+  try {
+    if (tabId != null && typeof storageSession.remove === 'function') {
+      const p = storageSession.remove(getTabSessionKeys(tabId));
+      return p && typeof p.then === 'function' ? p.catch(() => {}) : Promise.resolve();
+    }
+    if (tabId == null && typeof storageSession.clear === 'function') {
+      const p = storageSession.clear();
+      return p && typeof p.then === 'function' ? p.catch(() => {}) : Promise.resolve();
+    }
+  } catch (_) {}
+  return Promise.resolve();
+}
+
+export function configureDefaultSidePanel(sidePanelApi = (typeof chrome !== 'undefined' ? chrome.sidePanel : null)) {
+  if (!sidePanelApi) return;
+  try {
+    sidePanelApi.setPanelBehavior?.({ openPanelOnActionClick: false })?.catch?.(() => {});
+  } catch (_) {}
+  try {
+    sidePanelApi.setOptions?.({ enabled: false })?.catch?.(() => {});
+  } catch (_) {}
+}
+
+export function openSidePanelForTab(tab, sidePanelApi = (typeof chrome !== 'undefined' ? chrome.sidePanel : null)) {
+  if (!tab?.id || !sidePanelApi) return false;
+  const tabId = tab.id;
+  try {
+    // Keep setOptions and open synchronous inside the click user gesture (no await between them)
+    sidePanelApi.setOptions?.({
+      tabId,
+      path: `sidepanel/index.html?tabId=${tabId}`,
+      enabled: true
+    })?.catch?.(() => {});
+  } catch (_) {}
+  try {
+    sidePanelApi.open?.({ tabId })?.catch?.(() => {});
+  } catch (_) {}
+  return true;
+}
+
 export async function handleInstalled(details = {}) {
   const reason = details?.reason || 'install';
   const previousVersion = details?.previousVersion || null;
   const currentVersion = getExtensionVersion();
 
+  configureDefaultSidePanel();
   const migrationResult = await runVersionMigrations({ previousVersion, currentVersion, reason });
 
   try {
@@ -206,23 +259,20 @@ export async function handleInstalled(details = {}) {
 
 const IS_SERVICE_WORKER_CONTEXT = typeof chrome !== 'undefined' && typeof window === 'undefined';
 
+if (IS_SERVICE_WORKER_CONTEXT) {
+  configureDefaultSidePanel();
+}
+
 if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onInstalled) {
   chrome.runtime.onInstalled.addListener((details) => {
     handleInstalled(details).catch(() => {});
   });
 }
 
-// Open side panel when extension action icon clicked
+// Open per-tab isolated side panel when extension action icon is clicked (no await to preserve user gesture)
 if (IS_SERVICE_WORKER_CONTEXT && chrome.action?.onClicked) {
-  chrome.action.onClicked.addListener(async (tab) => {
-    if (tab?.id) {
-      await chrome.sidePanel.open({ tabId: tab.id });
-      await chrome.sidePanel.setOptions({
-        tabId: tab.id,
-        path: 'sidepanel/index.html',
-        enabled: true
-      });
-    }
+  chrome.action.onClicked.addListener((tab) => {
+    openSidePanelForTab(tab);
   });
 }
 
@@ -263,6 +313,11 @@ if (IS_SERVICE_WORKER_CONTEXT && chrome.tabs?.onUpdated) {
     }
   });
 }
+if (IS_SERVICE_WORKER_CONTEXT && chrome.tabs?.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    clearTabSession(tabId);
+  });
+}
 
 // ─── Message Router ──────────────────────────────────────────────────────────
 
@@ -279,17 +334,51 @@ if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onMessage) {
         handleScanComplete(msg.payload, sendResponse);
         return true;
 
-      case 'CLEAR_SESSION':
-        chrome.storage.session.clear(() => sendResponse({ ok: true }));
+      case 'CLEAR_SESSION': {
+        const tabId = msg.tabId ?? _sender?.tab?.id ?? null;
+        if (tabId != null && typeof chrome.storage.session.remove === 'function') {
+          chrome.storage.session.remove(getTabSessionKeys(tabId), () => sendResponse({ ok: true }));
+        } else {
+          chrome.storage.session.clear(() => sendResponse({ ok: true }));
+        }
         return true;
+      }
 
-      case 'GET_SESSION':
-        chrome.storage.session.get(msg.keys || null, (data) => sendResponse({ ok: true, data }));
+      case 'GET_SESSION': {
+        const tabId = msg.tabId ?? _sender?.tab?.id ?? null;
+        if (tabId != null) {
+          const reqKeys = Array.isArray(msg.keys) && msg.keys.length > 0 ? msg.keys : SESSION_FIELD_KEYS;
+          const prefixed = getTabSessionKeys(tabId, reqKeys);
+          const prefix = `tab_${tabId}_`;
+          chrome.storage.session.get(prefixed, (raw) => {
+            const data = {};
+            if (raw && typeof raw === 'object') {
+              for (const k of reqKeys) {
+                const pk = `${prefix}${k}`;
+                if (pk in raw) data[k] = raw[pk];
+              }
+            }
+            sendResponse({ ok: true, data });
+          });
+        } else {
+          chrome.storage.session.get(msg.keys || null, (data) => sendResponse({ ok: true, data }));
+        }
         return true;
+      }
 
-      case 'SET_SESSION':
-        chrome.storage.session.set(msg.data, () => sendResponse({ ok: true }));
+      case 'SET_SESSION': {
+        const tabId = msg.tabId ?? _sender?.tab?.id ?? null;
+        if (tabId != null && msg.data && typeof msg.data === 'object') {
+          const prefixedData = {};
+          for (const [k, v] of Object.entries(msg.data)) {
+            prefixedData[getTabSessionKey(tabId, k)] = v;
+          }
+          chrome.storage.session.set(prefixedData, () => sendResponse({ ok: true }));
+        } else {
+          chrome.storage.session.set(msg.data, () => sendResponse({ ok: true }));
+        }
         return true;
+      }
 
       case 'RUNTIME_ERROR':
         sendResponse({ ok: true });
@@ -343,7 +432,8 @@ export async function handleScanComplete(payload = {}, sendResponse = () => {}) 
       isPartial = false,
       oldestTimestamp = null,
       integrity = null,
-      chatType = null
+      chatType = null,
+      tabId = null
     } = safePayload;
 
     if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
@@ -395,16 +485,19 @@ export async function handleScanComplete(payload = {}, sendResponse = () => {}) 
         if (estimatedBytes > MAX_SESSION_CACHE_BYTES) {
           sessionCached = false;
           sessionCacheSkippedReason = 'payload_exceeds_session_quota';
-          if (chrome.storage.session.clear) {
+          if (tabId != null && typeof chrome.storage.session.remove === 'function') {
+            await clearTabSession(tabId, chrome.storage.session);
+          } else if (chrome.storage.session.clear) {
             await chrome.storage.session.clear().catch(() => {});
           }
         } else {
-          await chrome.storage.session.set({
-            messages: compactedJson,
-            chatName,
-            platform,
-            stats: statsJson
-          });
+          const entry = {
+            [getTabSessionKey(tabId, 'messages')]: compactedJson,
+            [getTabSessionKey(tabId, 'chatName')]: chatName,
+            [getTabSessionKey(tabId, 'platform')]: platform,
+            [getTabSessionKey(tabId, 'stats')]: statsJson
+          };
+          await chrome.storage.session.set(entry);
           sessionCached = true;
         }
       }

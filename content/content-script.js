@@ -337,10 +337,8 @@
       const snap = readCurrentChatSnapshot(adapter);
       if (snap.hasOpenChat && snap.chatName && !isPlaceholderChatName(snap.chatName)) {
         lastReportedKey = snap.chatKey;
-        lastReportedChatName = snap.chatName;
       } else if (!snap.hasOpenChat) {
         lastReportedKey = snap.chatKey;
-        lastReportedChatName = '';
       }
       sendResponse({ ok: true, ...snap });
     } catch (err) {
@@ -366,7 +364,6 @@
 
   // ─── Instant Chat Switch & Rename Observer ─────────────────────────────────
   let cachedAdapter = null;
-  let lastReportedChatName = '';
   let lastReportedKey = '';
   let lastObservedHref = typeof location !== 'undefined' ? location.href : '';
   let switchDebounceTimer = null;
@@ -499,7 +496,6 @@
       if (snap.chatKey !== lastReportedKey) {
         const switched = lastReportedKey !== '';
         lastReportedKey = snap.chatKey;
-        lastReportedChatName = snap.chatName;
         if (switched && session && session.state === 'ready' && session.chatName !== snap.chatName) {
           discardSession();
         }

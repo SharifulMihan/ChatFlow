@@ -1105,12 +1105,14 @@ export const LOCALIZED_DELETED_PATTERNS = [
 
 export const LOCALIZED_SYSTEM_PATTERNS = [
   ...INTRO_BLOCK_PATTERNS,
-  /changed the subject/i,
-  /changed this group's icon/i,
+  /created\s+(?:this\s+|the\s+)?group\b/i,
+  /changed\s+(?:the\s+subject|this\s+group's\s+icon|(?:this|the)\s+group)/i,
   /added\s+.+/i,
   /left$/i,
   /removed\s+.+/i,
   /joined using this group's invite link/i,
+  /pinned\s+a\s+message/i,
+  /security\s+code\s+changed/i,
   /missed\s+(?:voice|video)\s+call/i,
   /মিসড\s+(?:ভয়েস|ভিডিও)\s+কল/i
 ];

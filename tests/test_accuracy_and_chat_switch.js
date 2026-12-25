@@ -18,30 +18,46 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { WhatsAppAdapter } from '../content/adapters/whatsapp.js';
+import { APP_VERSION } from '../src/version.js';
 import { sanitizeSenderName, isPhoneNumberLike } from '../content/selectors.js';
 import { resolveDirection, finalizeSenders } from '../content/direction.js';
 import { mergeSnapshot } from '../content/scanner.js';
 import {
+  configureDefaultSidePanel,
+  openSidePanelForTab,
+  handleScanComplete,
+  clearTabSession,
+  getTabSessionKey
+} from '../background/service-worker.js';
+import {
   handleChatChanged,
   renderCompleteDashboard,
   setPanelTestState,
-  getPanelTestState
+  getPanelTestState,
+  parseBoundTabId,
+  shouldAcceptTabMessage
 } from '../sidepanel/sidepanel.js';
 
 let passed = 0;
 let failed = 0;
+const pending = [];
 
 function test(name, fn) {
-  try {
-    fn();
-    console.log(`  ✓ ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  ✗ ${name}`);
-    console.error(`    ${err?.stack || err}`);
-    failed++;
-  }
+  const run = async () => {
+    try {
+      await fn();
+      console.log(`  ✓ ${name}`);
+      passed++;
+    } catch (err) {
+      console.error(`  ✗ ${name}`);
+      console.error(`    ${err?.stack || err}`);
+      failed++;
+    }
+  };
+  pending.push(run);
 }
 
 // ─── Minimal DOM Helper for Realistic WhatsApp Trees ─────────────────────────
@@ -672,7 +688,7 @@ test('renderCompleteCard displays group participant count and handleChatChanged 
   globalThis.document = dom.document;
   globalThis.chrome = {
     action: { setIcon: () => Promise.resolve() },
-    runtime: { getManifest: () => ({ version: '2.5.0' }) },
+    runtime: { getManifest: () => ({ version: APP_VERSION }) },
     storage: { local: { get: (_k, cb) => cb?.({}) } }
   };
 
@@ -745,8 +761,102 @@ test('renderCompleteCard displays group participant count and handleChatChanged 
   }
 });
 
-globalThis.getComputedStyle = prevGetComputedStyle;
+console.log('\n=== 6. Per-Tab Isolated Side Panels & Session Storage ===');
+test('manifest.json has no global side_panel.default_path and keeps minimal permissions', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve('manifest.json'), 'utf8'));
+  assert.strictEqual(manifest.side_panel, undefined, 'Global side_panel must be removed for strict per-tab behavior');
+  assert.deepStrictEqual(manifest.permissions.slice().sort(), ['scripting', 'sidePanel', 'storage']);
+});
 
-console.log(`\n=============================================`);
-console.log(`TOTAL TESTS: ${passed + failed} | PASSED: ${passed} | FAILED: ${failed}`);
-if (failed > 0) process.exit(1);
+test('configureDefaultSidePanel disables global panel and openSidePanelForTab binds synchronously', () => {
+  const calls = [];
+  const fakeSidePanel = {
+    setPanelBehavior: (arg) => { calls.push(['setPanelBehavior', arg]); return Promise.resolve(); },
+    setOptions: (arg) => { calls.push(['setOptions', arg]); return Promise.resolve(); },
+    open: (arg) => { calls.push(['open', arg]); return Promise.resolve(); }
+  };
+
+  configureDefaultSidePanel(fakeSidePanel);
+  assert.deepStrictEqual(calls[0], ['setPanelBehavior', { openPanelOnActionClick: false }]);
+  assert.deepStrictEqual(calls[1], ['setOptions', { enabled: false }]);
+
+  calls.length = 0;
+  const ok = openSidePanelForTab({ id: 101 }, fakeSidePanel);
+  assert.strictEqual(ok, true);
+  assert.deepStrictEqual(calls, [
+    ['setOptions', { tabId: 101, path: 'sidepanel/index.html?tabId=101', enabled: true }],
+    ['open', { tabId: 101 }]
+  ]);
+});
+
+test('handleScanComplete and clearTabSession isolate tab 101 and tab 202 session keys', async () => {
+  const store = {};
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: { getManifest: () => ({ version: APP_VERSION }) },
+    storage: {
+      session: {
+        set: async (obj) => { Object.assign(store, obj); },
+        remove: async (keys) => { for (const k of keys) delete store[k]; },
+        clear: async () => { for (const k of Object.keys(store)) delete store[k]; }
+      }
+    }
+  };
+
+  try {
+    await handleScanComplete({
+      tabId: 101,
+      chatName: 'Shathi',
+      platform: 'WhatsApp',
+      messages: [{ id: 'a1', sender: 'Me', isMe: true, type: 'text', text: 'Tab 101 msg', timestamp: '2026-12-25T01:00:00Z' }]
+    });
+    await handleScanComplete({
+      tabId: 202,
+      chatName: 'Arif',
+      platform: 'Messenger',
+      messages: [{ id: 'b1', sender: 'Arif', isMe: false, type: 'text', text: 'Tab 202 msg', timestamp: '2026-12-25T02:00:00Z' }]
+    });
+
+    assert.strictEqual(store[getTabSessionKey(101, 'chatName')], 'Shathi');
+    assert.strictEqual(store[getTabSessionKey(202, 'chatName')], 'Arif');
+    assert.strictEqual(store.chatName, undefined, 'Per-tab scans must not write global unprefixed keys');
+
+    // Oversized payload for tab 202 must clear ONLY tab 202 keys
+    const huge = 'x'.repeat(2_000_000);
+    await handleScanComplete({
+      tabId: 202,
+      chatName: 'Huge',
+      platform: 'Messenger',
+      messages: Array.from({ length: 5 }, (_, i) => ({ id: `h${i}`, sender: 'Arif', isMe: false, type: 'text', text: huge, timestamp: '2026-12-25T02:00:00Z' }))
+    });
+    assert.strictEqual(store[getTabSessionKey(101, 'chatName')], 'Shathi', 'Tab 101 session must remain intact');
+    assert.strictEqual(store[getTabSessionKey(202, 'chatName')], undefined, 'Tab 202 session must be removed');
+
+    // Explicit clearTabSession(101) clears tab 101
+    await clearTabSession(101, globalThis.chrome.storage.session);
+    assert.strictEqual(store[getTabSessionKey(101, 'chatName')], undefined);
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
+});
+
+test('parseBoundTabId and shouldAcceptTabMessage enforce strict per-tab isolation', () => {
+  assert.strictEqual(parseBoundTabId('?tabId=101'), 101);
+  assert.strictEqual(parseBoundTabId('?foo=bar&tabId=42'), 42);
+  assert.strictEqual(parseBoundTabId('?tabId=abc'), null);
+  assert.strictEqual(parseBoundTabId('?tabId=-5'), null);
+  assert.strictEqual(parseBoundTabId('?tabId=0'), null);
+  assert.strictEqual(parseBoundTabId(''), null);
+
+  assert.strictEqual(shouldAcceptTabMessage(101, 101), true);
+  assert.strictEqual(shouldAcceptTabMessage(202, 101), false);
+  assert.strictEqual(shouldAcceptTabMessage(undefined, 101), true);
+});
+
+(async () => {
+  for (const run of pending) await run();
+  globalThis.getComputedStyle = prevGetComputedStyle;
+  console.log(`\n=============================================`);
+  console.log(`TOTAL TESTS: ${passed + failed} | PASSED: ${passed} | FAILED: ${failed}`);
+  if (failed > 0) process.exit(1);
+})();

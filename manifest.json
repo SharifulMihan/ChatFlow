@@ -38,9 +38,6 @@
       "run_at": "document_idle"
     }
   ],
-  "side_panel": {
-    "default_path": "sidepanel/index.html"
-  },
   "action": {
     "default_title": "ChatFlow - Chat to document",
     "default_icon": {
