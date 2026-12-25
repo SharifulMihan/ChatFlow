@@ -256,6 +256,9 @@ await test('8. manifest.json enforces minimal permissions, HTTPS host_permission
     for (const res of war.resources) {
       assert.ok(res.startsWith('content/'), `web_accessible_resources must stay under content/: ${res}`);
     }
+    for (const match of war.matches || []) {
+      assert.match(match, /^https:\/\/[^/]+\/\*$/, `web_accessible_resources match must be origin-only (/*): ${match}`);
+    }
   }
 });
 

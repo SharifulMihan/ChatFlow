@@ -17,7 +17,14 @@ import {
   OUTGOING_TICK_SELECTORS,
   INTRO_BLOCK_PATTERNS,
   LOCALIZED_DELETED_PATTERNS,
-  cleanMessageText,
+  LOCALIZED_SYSTEM_PATTERNS,
+  containsEmojiGlyph,
+  extractValidReactions,
+  isPhoneNumberLike,
+  parseDateSeparatorText,
+  looksLikeDateOrTimeSeparator,
+  isTimeOrDateString,
+  isBlockedUiName,
   detectDateFormat
 } from '../selectors.js';
 import { geometryVote, nameVote } from '../direction.js';
@@ -29,6 +36,9 @@ export class WhatsAppAdapter extends BaseAdapter {
     this.promptClickCount = 0;
     this.lastPromptClickTime = 0;
     this.detectedDateFormat = null;
+    this.activeDateSeparator = null;
+    this.groupJidNames = new Map();
+    this.resetAuditStats();
 
     this.selectors = {
       scrollContainer: {
@@ -170,39 +180,66 @@ export class WhatsAppAdapter extends BaseAdapter {
 
   /**
    * Detect whether the active WhatsApp chat is 'one-to-one' or 'group'.
-   * Uses #main header subtitle/status and group-info hints.
+   * Uses protocol-level @g.us data-id ground truth first, then #main header hints.
    * @param {Document} [doc=document]
    * @returns {'one-to-one'|'group'}
    */
   detectChatType(doc = document) {
     try {
+      // 1. Protocol-level ground truth: WhatsApp group message IDs contain "@g.us"
+      const rows = doc.querySelectorAll('#main [data-id]');
+      const limit = Math.min(rows.length, 25);
+      for (let i = 0; i < limit; i++) {
+        const dataId = rows[i]?.getAttribute?.('data-id') || '';
+        if (dataId.includes('@g.us')) return 'group';
+      }
+
       const mainHeader = doc.querySelector('#main header');
       if (!mainHeader) return 'one-to-one';
 
-      const statusEl = mainHeader.querySelector(
-        '[data-testid="conversation-info-header-chat-status"], span[title]'
-      );
+      // Explicit group icon/testid hints
+      if (mainHeader.querySelector('[data-testid="default-group"], [data-icon*="group"], [data-testid*="group"]')) {
+        return 'group';
+      }
+
+      const chatTitle = sanitizeChatName(this.getChatName(doc) || '', '').toLowerCase();
       const headerText = (mainHeader.innerText || mainHeader.textContent || '').trim();
-      const subtitleText = (statusEl?.getAttribute('title') || statusEl?.innerText || statusEl?.textContent || '').trim();
-
-      // Explicit group hints
-      if (/click here for group info|tap here for group info|group info/i.test(headerText) ||
-          /click here for group info|tap here for group info/i.test(subtitleText)) {
-        return 'group';
-      }
-      if (mainHeader.querySelector('[data-testid="default-group"], [data-icon="default-group"]')) {
+      if (/click here for group info|tap here for group info|group info/i.test(headerText)) {
         return 'group';
       }
 
-      // Explicit 1-to-1 presence hints
-      if (/^(?:online|typing\.{0,3}|recording audio\.{0,3}|last seen\b.*|click here for contact info)$/i.test(subtitleText)) {
-        return 'one-to-one';
+      // Collect subtitle candidates, deliberately skipping the title itself
+      const subtitleCandidates = [];
+      const explicitStatus = mainHeader.querySelector('[data-testid="conversation-info-header-chat-status"]');
+      if (explicitStatus) {
+        subtitleCandidates.push((explicitStatus.getAttribute?.('title') || explicitStatus.innerText || explicitStatus.textContent || '').trim());
+      }
+      const headerNodes = mainHeader.querySelectorAll('span[title], span[dir="auto"], div[dir="auto"]');
+      for (const node of headerNodes) {
+        const val = (node.getAttribute?.('title') || node.innerText || node.textContent || '').trim();
+        if (!val) continue;
+        if (chatTitle && sanitizeChatName(val, '').toLowerCase() === chatTitle) continue;
+        subtitleCandidates.push(val);
       }
 
-      // Subtitle listing member names separated by commas (e.g. "Alice, Bob, You")
-      if (subtitleText && subtitleText.includes(',') && !/\b(?:last seen|today|yesterday)\b/i.test(subtitleText)) {
-        const parts = subtitleText.split(',').map(p => p.trim()).filter(Boolean);
-        if (parts.length >= 2) return 'group';
+      // Also check headerText lines after the title line
+      const headerLines = headerText.split(/\r?\n+/).map(l => l.trim()).filter(Boolean);
+      for (let i = 1; i < headerLines.length; i++) {
+        subtitleCandidates.push(headerLines[i]);
+      }
+
+      for (const sub of subtitleCandidates) {
+        if (/click here for group info|tap here for group info|group info/i.test(sub)) {
+          return 'group';
+        }
+        // Subtitle listing member names separated by commas (e.g. "Arif, Hamid, Masum, ...")
+        if (sub.includes(',') && !/\b(?:last seen|today|yesterday)\b/i.test(sub)) {
+          const parts = sub.split(',').map(p => p.trim()).filter(Boolean);
+          if (parts.length >= 2) return 'group';
+        }
+        if (/^(?:online|typing\.{0,3}|recording audio\.{0,3}|last seen\b.*|click here for contact info)$/i.test(sub)) {
+          return 'one-to-one';
+        }
       }
     } catch (_) {}
 
@@ -236,24 +273,108 @@ export class WhatsAppAdapter extends BaseAdapter {
     return null;
   }
 
-  getScrollContainer(doc = document) {
-    const primary = doc.querySelector(this.selectors.scrollContainer.primary);
-    if (primary) return primary;
+  _isForbiddenScrollEl(el) {
+    if (!el) return true;
+    try {
+      if (el.closest?.('#main header, #main footer, #pane-side')) return true;
+      if (el.getAttribute?.('contenteditable') === 'true') return true;
+      if (el.getAttribute?.('role') === 'textbox') return true;
+    } catch (_) {}
+    return false;
+  }
 
-    for (const fb of this.selectors.scrollContainer.fallbacks) {
+  _hasScrollableOverflow(el) {
+    try {
+      if (typeof getComputedStyle === 'function' && el?.nodeType === 1) {
+        const oy = getComputedStyle(el)?.overflowY || '';
+        return /(auto|scroll|overlay)/i.test(oy);
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  _isActivelyScrollable(el) {
+    return Boolean(
+      el &&
+      typeof el.scrollHeight === 'number' &&
+      typeof el.clientHeight === 'number' &&
+      el.scrollHeight > el.clientHeight + 5 &&
+      el.clientHeight > 120
+    );
+  }
+
+  getScrollContainer(doc = document) {
+    const mainEl = doc.querySelector('#main');
+    const scope = mainEl || doc;
+
+    // 1. Anchor ancestor walk: find a message row or application grid and walk up to the real scroller
+    let overflowCandidate = null;
+    try {
+      const anchor =
+        scope.querySelector?.('#main [data-id], [data-id]') ||
+        scope.querySelector?.('.message-in, .message-out') ||
+        scope.querySelector?.('[role="application"]');
+      if (anchor) {
+        let node = anchor.parentElement || null;
+        while (node && node !== mainEl && node !== doc && node !== doc.body) {
+          if (!this._isForbiddenScrollEl(node)) {
+            if (this._isActivelyScrollable(node)) return node;
+            if (!overflowCandidate && this._hasScrollableOverflow(node)) {
+              overflowCandidate = node;
+            }
+          }
+          node = node.parentElement || null;
+        }
+        if (mainEl && !this._isForbiddenScrollEl(mainEl) && this._isActivelyScrollable(mainEl)) {
+          return mainEl;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Scrollable selector match
+    const allSelectors = [this.selectors.scrollContainer.primary, ...this.selectors.scrollContainer.fallbacks];
+    for (const sel of allSelectors) {
       try {
-        const el = doc.querySelector(fb);
-        if (el) return el;
+        const el = doc.querySelector(sel);
+        if (el && !this._isForbiddenScrollEl(el) && this._isActivelyScrollable(el)) {
+          return el;
+        }
       } catch (_) {}
     }
 
-    // Dynamic heuristic fallback for scrollable container inside #main
-    const mainEl = doc.querySelector('#main') || doc;
-    const candidates = mainEl.querySelectorAll('div');
-    for (const cand of candidates) {
-      if (cand.scrollHeight > cand.clientHeight && cand.clientHeight > 200) {
-        return cand;
+    // 3. Dynamic scrollable scan inside #main (preferring container holding messages)
+    try {
+      const candidates = scope.querySelectorAll?.('div') || [];
+      let fallbackScrollable = null;
+      for (const cand of candidates) {
+        if (this._isForbiddenScrollEl(cand) || !this._isActivelyScrollable(cand)) continue;
+        if (cand.querySelector?.('[data-id], .message-in, .message-out, [role="application"]')) {
+          return cand;
+        }
+        if (!fallbackScrollable) fallbackScrollable = cand;
       }
+      if (fallbackScrollable) return fallbackScrollable;
+    } catch (_) {}
+
+    // 4. Short 1-screen chat whose ancestor explicitly has scrollable overflow
+    if (overflowCandidate) return overflowCandidate;
+
+    // 5. Fallback for short chats & unit-test mocks
+    for (const sel of allSelectors) {
+      try {
+        const el = doc.querySelector(sel);
+        if (!el || this._isForbiddenScrollEl(el)) continue;
+        if (
+          el.getAttribute?.('role') === 'application' &&
+          el.parentElement &&
+          el.parentElement !== mainEl &&
+          !this._isForbiddenScrollEl(el.parentElement) &&
+          el.parentElement.clientHeight > 0
+        ) {
+          return el.parentElement;
+        }
+        return el;
+      } catch (_) {}
     }
 
     return null;
@@ -495,12 +616,111 @@ export class WhatsAppAdapter extends BaseAdapter {
     return { newMessagesFound: true, atTop };
   }
 
-  resetSessionDates() {
-    this.detectedDateFormat = null;
+  resetAuditStats() {
+    this.auditUnique = {
+      rows: new Set(),
+      separators: new Set(),
+      system: new Set(),
+      replyLabels: new Set(),
+      noise: new Set(),
+      unrecognized: new Set()
+    };
+    this.auditSightings = {
+      rowSightings: 0,
+      separatorSightings: 0,
+      systemSightings: 0,
+      replyLabelSightings: 0,
+      noiseSightings: 0,
+      unrecognizedSightings: 0
+    };
+    this.unrecognizedSamples = [];
+    this.selectorHits = {
+      dataId: 0,
+      fallbackRow: 0,
+      separator: 0,
+      systemRow: 0
+    };
+    this.resolvedWeekdays = [];
+    this.rejectedSeparators = [];
+    this.rejectedSeparatorsCount = 0;
   }
 
-  extractMessages(doc = document) {
-    const rows = [];
+  getAuditSnapshot() {
+    const u = this.auditUnique || {
+      rows: new Set(),
+      separators: new Set(),
+      system: new Set(),
+      replyLabels: new Set(),
+      noise: new Set(),
+      unrecognized: new Set()
+    };
+    const s = this.auditSightings || {
+      rowSightings: 0,
+      separatorSightings: 0,
+      systemSightings: 0,
+      replyLabelSightings: 0,
+      noiseSightings: 0,
+      unrecognizedSightings: 0
+    };
+    return {
+      uniqueRowsSeen: u.rows.size,
+      candidateRowsSeen: u.rows.size,
+      uniqueSeparators: u.separators.size,
+      separatorsCount: u.separators.size,
+      uniqueSystemRows: u.system.size,
+      systemRowsCount: u.system.size,
+      uniqueReplyLabels: u.replyLabels.size,
+      replyLabelsCount: u.replyLabels.size,
+      orphanRepliesCount: 0,
+      unparsedReplyLabelsCount: 0,
+      uniqueNoiseRows: u.noise.size,
+      noiseRowsCount: u.noise.size,
+      uniqueUnrecognized: u.unrecognized.size,
+      unrecognizedCount: u.unrecognized.size,
+      unrecognizedSamples: Array.isArray(this.unrecognizedSamples) ? this.unrecognizedSamples.slice(0, 10) : [],
+      selectorHits: { ...(this.selectorHits || {}) },
+      resolvedWeekdays: Array.isArray(this.resolvedWeekdays) ? this.resolvedWeekdays.slice() : [],
+      rejectedSeparators: Array.isArray(this.rejectedSeparators) ? this.rejectedSeparators.slice() : [],
+      sightings: { ...s }
+    };
+  }
+
+  resetVerificationPassState() {
+    this.activeDateSeparator = null;
+  }
+
+  resetSessionDates() {
+    this.detectedDateFormat = null;
+    this.activeDateSeparator = null;
+    this.groupJidNames = new Map();
+    this.resetAuditStats();
+  }
+
+  extractGroupAuthorJid(dataId) {
+    if (!dataId || typeof dataId !== 'string') return null;
+    const m = dataId.match(/^(?:true|false)_[^_]+@g\.us_[^_]+_(.+)$/);
+    return m ? m[1] : null;
+  }
+
+  _collectOrderedMessageCandidates(doc) {
+    const scope = doc.querySelector('#main') || doc;
+    const orderedRows = [];
+    const seenEl = new Set();
+
+    const addIfNew = (el) => {
+      if (!el || seenEl.has(el)) return;
+      seenEl.add(el);
+      orderedRows.push(el);
+    };
+
+    // Walk [role="row"] in DOM order when present (captures date separators + system banners + messages)
+    try {
+      const roleRows = scope.querySelectorAll?.('[role="row"]') || [];
+      for (const el of roleRows) addIfNew(el);
+    } catch (_) {}
+
+    // Fallback/supplement: collect message rows directly
+    const msgRows = [];
     for (const sel of [this.selectors.messageRow.primary, ...this.selectors.messageRow.fallbacks]) {
       try {
         const found = doc.querySelectorAll(sel);
@@ -509,19 +729,31 @@ export class WhatsAppAdapter extends BaseAdapter {
             if (el.parentElement && el.parentElement.closest && el.parentElement.closest('[data-id]')) {
               continue;
             }
-            rows.push(el);
+            msgRows.push(el);
           }
-          if (rows.length > 0) break;
+          if (msgRows.length > 0) break;
         }
       } catch (_) {}
     }
 
+    return { orderedRows, msgRows };
+  }
+
+  extractMessages(doc = document) {
+    if (!this.auditUnique) this.resetAuditStats();
+    if (!this.groupJidNames) this.groupJidNames = new Map();
+
+    const { orderedRows, msgRows } = this._collectOrderedMessageCandidates(doc);
+    const hasDataIdRows = msgRows.some(r => r?.getAttribute?.('data-id'));
+    if (hasDataIdRows) this.selectorHits.dataId += msgRows.length;
+    else if (msgRows.length > 0) this.selectorHits.fallbackRow += msgRows.length;
+
     const prePlainDates = [];
-    for (const row of rows) {
+    for (const row of msgRows) {
       try {
-        const pre = row.getAttribute?.('data-pre-plain-text') ||
-          row.querySelector?.('[data-pre-plain-text]')?.getAttribute?.('data-pre-plain-text') || '';
-        const dm = pre.match(/,\s*([0-9./-]+)\]/);
+        const quoteEl = this.findQuoteElement(row);
+        const pre = this.findOuterPrePlainText(row, quoteEl);
+        const dm = pre.match(/,\s*([0-9./-]+)\]/) || pre.match(/\[([0-9./-]+),\s*/);
         if (dm) prePlainDates.push(dm[1]);
       } catch (_) {}
     }
@@ -542,13 +774,91 @@ export class WhatsAppAdapter extends BaseAdapter {
 
     const messages = [];
     const seen = new Set();
+    const seenRowElements = new Set();
 
-    for (const row of rows) {
-      const msg = this.parseMessageRow(row, context);
-      if (msg && !seen.has(msg.id)) {
-        seen.add(msg.id);
-        messages.push(msg);
+    // Helper to inspect standalone non-message rows (date separators & system notices)
+    const inspectStandaloneRow = (el) => {
+      if (!el) return false;
+      const dataId = el.getAttribute?.('data-id') || '';
+      if (dataId || el.querySelector?.('[data-id]')) return false;
+      if (el.classList?.contains?.('message-in') || el.classList?.contains?.('message-out')) return false;
+      if (el.querySelector?.('.message-in, .message-out')) return false;
+
+      const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt) return false;
+
+      // 1. Date separator pill (e.g. "Today", "Yesterday", "12/25/2026", "Monday")
+      if (txt.length <= 40 && looksLikeDateOrTimeSeparator(txt, this.detectedDateFormat || 'MDY')) {
+        const parsed = parseDateSeparatorText(txt, this.detectedDateFormat || 'MDY', this.activeDateSeparator);
+        if (parsed) {
+          this.activeDateSeparator = parsed;
+        }
+        const sepKey = `sep:${txt.toLowerCase()}`;
+        this.auditSightings.separatorSightings++;
+        if (!this.auditUnique.separators.has(sepKey)) {
+          this.auditUnique.separators.add(sepKey);
+          this.selectorHits.separator++;
+        }
+        return true;
       }
+
+      // 2. Standalone system / encryption banner (without [data-id])
+      const isSysContainer = Boolean(el.querySelector?.('[data-testid="system-message-container"]'));
+      const isIntro = INTRO_BLOCK_PATTERNS.some(rx => rx.test(txt));
+      if (isSysContainer || isIntro) {
+        const sysKey = `sys:${txt.slice(0, 80).toLowerCase()}`;
+        this.auditSightings.systemSightings++;
+        if (!this.auditUnique.system.has(sysKey)) {
+          this.auditUnique.system.add(sysKey);
+          this.selectorHits.systemRow++;
+        }
+        return true;
+      }
+
+      return false;
+    };
+
+    const processMessageRow = (row) => {
+      if (!row || seenRowElements.has(row)) return;
+      seenRowElements.add(row);
+      const msg = this.parseMessageRow(row, context);
+      if (msg) {
+        const rowKey = msg.domId || msg.id;
+        this.auditSightings.rowSightings++;
+        this.auditUnique.rows.add(rowKey);
+        if (msg.type === 'system') {
+          this.auditSightings.systemSightings++;
+          this.auditUnique.system.add(msg.domId || `sys:${(msg.text || '').slice(0, 80).toLowerCase()}`);
+        } else if (msg.type === 'unrecognized') {
+          this.auditSightings.unrecognizedSightings++;
+          this.auditUnique.unrecognized.add(rowKey);
+        }
+        if (!seen.has(msg.id)) {
+          seen.add(msg.id);
+          messages.push(msg);
+        }
+      }
+    };
+
+    // Walk ordered [role="row"] elements first so date separators update activeDateSeparator before subsequent messages
+    if (orderedRows.length > 0) {
+      for (const row of orderedRows) {
+        if (inspectStandaloneRow(row)) continue;
+        const innerDataId = row.getAttribute?.('data-id')
+          ? row
+          : row.querySelector?.('[data-id]');
+        if (innerDataId) {
+          processMessageRow(innerDataId);
+        } else if (row.classList?.contains?.('message-in') || row.classList?.contains?.('message-out')) {
+          processMessageRow(row);
+        }
+      }
+    }
+
+    // Ensure every msgRow discovered by primary/fallback selectors is processed in DOM order
+    for (const row of msgRows) {
+      if (inspectStandaloneRow(row)) continue;
+      processMessageRow(row);
     }
 
     // NOTE: display names are NOT resolved here. Direction (isMe) is decided at the end of the scan
@@ -561,19 +871,164 @@ export class WhatsAppAdapter extends BaseAdapter {
     return messages;
   }
 
+  _isInside(node, container) {
+    if (!node || !container) return false;
+    if (node === container) return true;
+    try {
+      if (typeof container.contains === 'function') return Boolean(container.contains(node));
+    } catch (_) {}
+    let cur = node.parentElement || null;
+    while (cur) {
+      if (cur === container) return true;
+      cur = cur.parentElement || null;
+    }
+    return false;
+  }
+
+  _stripInvisible(str) {
+    if (!str || typeof str !== 'string') return '';
+    return str.replace(/[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  }
+
+  _stripLeadingTilde(str) {
+    if (!str || typeof str !== 'string') return '';
+    return this._stripInvisible(str).replace(/^~\s*(?=\p{L})/u, '').trim();
+  }
+
+  /**
+   * Find the outer message's data-pre-plain-text string, strictly ignoring any node inside quoteEl.
+   */
+  findOuterPrePlainText(el, quoteEl = null) {
+    if (!el) return '';
+    const direct = el.getAttribute?.('data-pre-plain-text');
+    if (direct) return direct;
+    try {
+      const nodes = el.querySelectorAll?.('[data-pre-plain-text]') || [];
+      for (const n of nodes) {
+        if (quoteEl && this._isInside(n, quoteEl)) continue;
+        const val = n.getAttribute?.('data-pre-plain-text');
+        if (val) return val;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  /**
+   * Find the outer message's [data-pre-plain-text] element (outside quoteEl), if any.
+   */
+  findOuterPrePlainEl(el, quoteEl = null) {
+    if (!el) return null;
+    try {
+      const nodes = el.querySelectorAll?.('[data-pre-plain-text]') || [];
+      for (const n of nodes) {
+        if (quoteEl && this._isInside(n, quoteEl)) continue;
+        return n;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /**
+   * Recursively extract text from a DOM node while preserving inline emoji <img alt="...">
+   * and <br> line breaks, and skipping excluded elements (quote, sender header, meta, reactions).
+   */
+  extractNodeTextWithEmojis(node, excludeEls = []) {
+    if (!node) return '';
+    for (const ex of excludeEls) {
+      if (ex && (ex === node || this._isInside(node, ex))) return '';
+    }
+
+    // Text node
+    if (node.nodeType === 3) {
+      return node.nodeValue || node.textContent || '';
+    }
+
+    const tag = (node.tagName || '').toUpperCase();
+    if (tag === 'BR') return '\n';
+    if (tag === 'IMG') {
+      const plain = node.getAttribute?.('data-plain-text') || '';
+      const alt = node.getAttribute?.('alt') || '';
+      const isEmoji = Boolean(
+        plain ||
+        node.classList?.contains?.('emoji') ||
+        containsEmojiGlyph(alt)
+      );
+      return isEmoji ? (plain || alt) : '';
+    }
+
+    if (node.childNodes && node.childNodes.length > 0) {
+      let out = '';
+      for (const child of node.childNodes) {
+        out += this.extractNodeTextWithEmojis(child, excludeEls);
+      }
+      return out;
+    }
+
+    // Fallback for lightweight mocks that expose innerText/textContent without childNodes
+    return node.innerText || node.textContent || '';
+  }
+
   /**
    * Find the quoted-message element inside a message row, if any.
+   * Supports legacy data-testid="quoted-message" as well as modern WhatsApp Web .quoted-mention wrappers.
    * @param {Element} el
    * @returns {Element|null}
    */
   findQuoteElement(el) {
+    if (!el) return null;
+    const outerMeta = el.querySelector?.('[data-testid="msg-meta"]') || null;
+    const outerPre = el.querySelectorAll?.('[data-pre-plain-text]') || [];
+    const lastOuterPre = outerPre.length > 0 ? outerPre[outerPre.length - 1] : null;
+
+    const isSafeQuote = (cand) => {
+      if (!cand || cand === el) return false;
+      if (outerMeta && this._isInside(outerMeta, cand)) return false;
+      if (lastOuterPre && lastOuterPre !== cand && this._isInside(lastOuterPre, cand) && outerPre.length === 1) {
+        return false;
+      }
+      return true;
+    };
+
     const allQuoteSelectors = [this.selectors.replyQuote.primary, ...this.selectors.replyQuote.fallbacks];
     for (const sel of allQuoteSelectors) {
       try {
         const found = el.querySelector(sel);
-        if (found) return found;
+        if (found && isSafeQuote(found)) return found;
       } catch (_) {}
     }
+
+    // Modern WhatsApp Web fallback 1: walk up from .quoted-mention to its quote wrapper
+    try {
+      const qm = el.querySelector?.('.quoted-mention');
+      if (qm && qm !== el) {
+        let best = qm;
+        let cur = qm.parentElement || null;
+        while (cur && cur !== el) {
+          if (cur.getAttribute?.('data-testid') === 'msg-container') break;
+          if (cur.getAttribute?.('role') === 'button' && isSafeQuote(cur)) {
+            best = cur;
+            break;
+          }
+          if (isSafeQuote(cur)) {
+            best = cur;
+          } else {
+            break;
+          }
+          cur = cur.parentElement || null;
+        }
+        if (isSafeQuote(best)) return best;
+      }
+    } catch (_) {}
+
+    // Modern WhatsApp Web fallback 2: div[role="button"] with quoted aria-label
+    try {
+      const buttons = el.querySelectorAll?.('div[role="button"]') || [];
+      for (const btn of buttons) {
+        const aria = btn.getAttribute?.('aria-label') || '';
+        if (/quoted/i.test(aria) && isSafeQuote(btn)) return btn;
+      }
+    } catch (_) {}
+
     return null;
   }
 
@@ -587,24 +1042,25 @@ export class WhatsAppAdapter extends BaseAdapter {
   extractQuote(quoteEl, context = {}) {
     if (!quoteEl) return null;
     try {
-      const senderNode = quoteEl.querySelector('span[dir="auto"], div[dir="auto"]');
-      const rawSender = (senderNode?.innerText || senderNode?.textContent || '').trim();
-      const qSender = sanitizeSenderName(rawSender, { myName: context.myName }) || rawSender || '';
+      const senderNode = quoteEl.querySelector?.('span[dir="auto"], div[dir="auto"]') || null;
+      const rawSender = this._stripInvisible(senderNode?.innerText || senderNode?.textContent || '').trim();
+      const cleanedSender = this._stripLeadingTilde(rawSender);
+      const qSender = sanitizeSenderName(cleanedSender, { myName: context.myName }) || cleanedSender || rawSender || '';
 
-      const qType = this.detectMediaType(quoteEl) || 'text';
+      const qType = this.detectMediaType(quoteEl, null) || 'text';
 
       // Extract quoted text excluding the sender header node
       let qText = '';
-      const textNodes = quoteEl.querySelectorAll('.quoted-mention, span.selectable-text, [data-testid="quoted-text"]');
+      const textNodes = quoteEl.querySelectorAll?.('.quoted-mention, span.selectable-text, [data-testid="quoted-text"]') || [];
       if (textNodes.length > 0) {
         qText = Array.from(textNodes)
-          .filter(n => !senderNode || (n !== senderNode && !senderNode.contains(n)))
-          .map(n => n.innerText || n.textContent || '')
+          .filter(n => !senderNode || (n !== senderNode && !this._isInside(n, senderNode)))
+          .map(n => this.extractNodeTextWithEmojis(n))
           .join(' ')
           .trim();
       }
       if (!qText) {
-        const full = (quoteEl.innerText || quoteEl.textContent || '').trim();
+        const full = this.extractNodeTextWithEmojis(quoteEl, senderNode ? [senderNode] : []).trim();
         qText = rawSender && full.startsWith(rawSender)
           ? full.slice(rawSender.length).trim()
           : full;
@@ -619,64 +1075,228 @@ export class WhatsAppAdapter extends BaseAdapter {
         text: cleanText,
         type: qType,
         mediaType,
-        senderIsMe: Boolean(isLocalizedYou(rawSender))
+        senderIsMe: Boolean(isLocalizedYou(cleanedSender || rawSender))
       };
     } catch (_) {
       return null;
     }
   }
 
+  _collectBodyNodes(el, quoteEl = null, senderHeaderEl = null) {
+    const excludeEls = [quoteEl, senderHeaderEl].filter(Boolean);
+    const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+    if (metaEl) excludeEls.push(metaEl);
+    try {
+      const rxEls = el.querySelectorAll?.('[data-testid="reaction-bubble"], button[aria-label*="reaction" i], button[aria-label*="reacted" i]') || [];
+      for (const r of rxEls) excludeEls.push(r);
+    } catch (_) {}
+
+    const selectors = [this.selectors.messageText.primary, ...this.selectors.messageText.fallbacks];
+    let rawMatches = [];
+    for (const sel of selectors) {
+      try {
+        const candidates = el.querySelectorAll?.(sel) || [];
+        const filtered = Array.from(candidates).filter(cand => {
+          if (excludeEls.some(ex => ex && (ex === cand || this._isInside(cand, ex)))) return false;
+          return true;
+        });
+        if (filtered.length > 0) {
+          rawMatches = filtered;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    // Deduplicate nested matches so a parent and child are never both extracted
+    return rawMatches.filter(cand => !rawMatches.some(other => other !== cand && this._isInside(cand, other)));
+  }
+
+  /**
+   * Extract the visible sender header in a WhatsApp group chat bubble (when present).
+   * Prefers non-phone display name over phone number when both appear.
+   */
+  extractVisibleGroupSender(el, quoteEl = null, bodyNodes = []) {
+    if (!el) return { name: null, el: null };
+
+    const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+    const isExcluded = (node) => {
+      if (!node) return true;
+      if (quoteEl && this._isInside(node, quoteEl)) return true;
+      if (metaEl && this._isInside(node, metaEl)) return true;
+      if (bodyNodes.some(b => b && (b === node || this._isInside(node, b)))) return true;
+      if (node.closest?.('span.selectable-text, .copyable-text, [data-testid="reaction-bubble"]')) return true;
+      return false;
+    };
+
+    const isValidHeaderText = (raw) => {
+      const stripped = this._stripLeadingTilde(raw);
+      if (!stripped) return null;
+      if (/^(?:forwarded|frequently forwarded|edited)$/i.test(stripped)) return null;
+      if (isLocalizedYou(stripped) || isTimeOrDateString(stripped) || isBlockedUiName(stripped)) return null;
+      return sanitizeSenderName(stripped);
+    };
+
+    // 1. Explicit author testid selectors
+    try {
+      const authorEls = el.querySelectorAll?.('[data-testid="author"], [data-testid="msg-author"]') || [];
+      for (const node of authorEls) {
+        if (quoteEl && this._isInside(node, quoteEl)) continue;
+        const clean = isValidHeaderText(node.innerText || node.textContent || '');
+        if (clean) return { name: clean, el: node };
+      }
+    } catch (_) {}
+
+    // 2. Scan span[dir="auto"] before the first body node / [data-pre-plain-text]
+    const anchorNode = bodyNodes[0] || this.findOuterPrePlainEl(el, quoteEl) || null;
+    const candidates = [];
+    try {
+      const spans = el.querySelectorAll?.('span[dir="auto"]') || [];
+      for (const sp of spans) {
+        if (isExcluded(sp)) continue;
+        // Ensure candidate precedes anchorNode in document order when DOM supports compareDocumentPosition
+        if (anchorNode && anchorNode !== sp && typeof sp.compareDocumentPosition === 'function') {
+          const pos = sp.compareDocumentPosition(anchorNode);
+          // Bit 4 = DOCUMENT_POSITION_FOLLOWING (anchorNode follows sp)
+          if (!(pos & 4)) continue;
+        }
+        const clean = isValidHeaderText(sp.innerText || sp.textContent || '');
+        if (clean) candidates.push({ name: clean, el: sp });
+      }
+    } catch (_) {}
+
+    if (candidates.length === 0) return { name: null, el: null };
+    const nonPhone = candidates.find(c => !isPhoneNumberLike(c.name));
+    return nonPhone || candidates[0];
+  }
+
+  /**
+   * Read the visible time inside a bubble (fallback when data-pre-plain-text is absent, e.g. media/voice/sticker/deleted).
+   */
+  extractBubbleTime(el, quoteEl = null) {
+    if (!el) return null;
+    try {
+      const timeRx = /\b(\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?)\b/i;
+      const meta = el.querySelector?.('[data-testid="msg-meta"]');
+      if (meta && (!quoteEl || !this._isInside(meta, quoteEl))) {
+        const mText = this._stripInvisible(meta.innerText || meta.textContent || '').replace(/\u202F/g, ' ').trim();
+        const tm = mText.match(timeRx);
+        if (tm) return tm[1];
+      }
+
+      const spans = el.querySelectorAll?.('span') || [];
+      for (let i = spans.length - 1; i >= 0; i--) {
+        const sp = spans[i];
+        if (quoteEl && this._isInside(sp, quoteEl)) continue;
+        const txt = this._stripInvisible(sp.innerText || sp.textContent || '').replace(/\u202F/g, ' ').trim();
+        if (/^\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?$/i.test(txt)) return txt;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  _getNonQuoteText(el, quoteEl = null) {
+    if (!el) return '';
+    if (!quoteEl) return this._stripInvisible(el.innerText || el.textContent || '');
+    return this._stripInvisible(this.extractNodeTextWithEmojis(el, [quoteEl]));
+  }
+
   parseMessageRow(el, context = {}) {
     if (!el || (typeof Element !== 'undefined' && !(el instanceof Element))) return null;
 
     const dataId = el.getAttribute('data-id') || '';
+    const authorJid = this.extractGroupAuthorJid(dataId);
 
-    // 1. Parse data-pre-plain-text "[time, date] Sender: " (name = cosmetic + one vote)
-    const prePlainText = el.getAttribute('data-pre-plain-text') ||
-                         el.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') ||
-                         '';
-    const { timestamp, sender: rawPreSender } = this.parsePrePlainText(prePlainText);
+    // 1. Detect reply/quote FIRST so all downstream checks exclude quoted content
+    const quoteEl = this.findQuoteElement(el);
+    const replyTo = this.extractQuote(quoteEl, context);
 
-    // 2. Message type detection
-    const type = this.detectMessageType(el);
+    // 2. Parse OUTER data-pre-plain-text "[time, date] Sender: " (never from quoteEl)
+    const prePlainText = this.findOuterPrePlainText(el, quoteEl);
+    let { timestamp, sender: rawPreSender } = this.parsePrePlainText(prePlainText);
+    if (rawPreSender) {
+      rawPreSender = this._stripLeadingTilde(rawPreSender);
+    }
 
-    // 3. Direction: collect independent votes. Final isMe is decided later by direction.js.
-    const dirVotes = this.collectDirectionVotes(el, dataId, rawPreSender, context);
+    // Bubble time fallback when data-pre-plain-text is absent
+    let timestampApproximate = false;
+    if (!timestamp) {
+      const bubbleTime = this.extractBubbleTime(el, quoteEl);
+      if (bubbleTime) {
+        const baseRef = this.activeDateSeparator || new Date();
+        const combined = parseDateSeparatorText(bubbleTime, this.detectedDateFormat || 'MDY', null, baseRef);
+        if (combined) {
+          timestamp = combined;
+          timestampApproximate = !this.activeDateSeparator;
+        }
+      }
+    }
+
+    // 3. Message type detection (ignoring quoteEl)
+    const type = this.detectMessageType(el, quoteEl);
+
+    // 4. Direction: collect independent votes (ignoring quoteEl). Final isMe is decided later by direction.js.
+    const dirVotes = this.collectDirectionVotes(el, dataId, rawPreSender, context, quoteEl);
     const provisional = Object.values(dirVotes).filter(v => v === true || v === false);
     const isOutgoing = provisional.length
       ? provisional.filter(Boolean).length > provisional.length / 2
       : false;
 
-    // 3b. senderRaw keeps the original name string; display sender is derived at the end from isMe.
-    const senderRaw = type === 'system' ? 'System' : (rawPreSender || '');
+    // 5. Collect body nodes and visible group sender header
+    const bodyNodes = (type === 'text' || type === 'image' || type === 'video' || type === 'file')
+      ? this._collectBodyNodes(el, quoteEl, null)
+      : [];
+    const isGroup = context.chatType === 'group' || dataId.includes('@g.us');
+    const visibleSender = (isGroup && !isOutgoing && type !== 'system')
+      ? this.extractVisibleGroupSender(el, quoteEl, bodyNodes)
+      : { name: null, el: null };
+
+    // 6. Resolve senderRaw (prefer non-phone visible header > non-phone prePlain > cached JID name > phone)
+    let senderRaw = type === 'system' ? 'System' : (rawPreSender || '');
+    if (isGroup && !isOutgoing && type !== 'system') {
+      if (!this.groupJidNames) this.groupJidNames = new Map();
+      const visName = visibleSender.name || null;
+      const preName = rawPreSender || null;
+      const cachedName = authorJid ? (this.groupJidNames.get(authorJid) || null) : null;
+
+      let chosen = null;
+      if (visName && !isPhoneNumberLike(visName)) chosen = visName;
+      else if (preName && !isPhoneNumberLike(preName)) chosen = preName;
+      else if (cachedName && !isPhoneNumberLike(cachedName)) chosen = cachedName;
+      else chosen = visName || preName || cachedName || '';
+
+      senderRaw = chosen;
+      if (authorJid && chosen) {
+        const prev = this.groupJidNames.get(authorJid);
+        if (!prev || (isPhoneNumberLike(prev) && !isPhoneNumberLike(chosen))) {
+          this.groupJidNames.set(authorJid, chosen);
+        }
+      }
+    }
+
     const sender = type === 'system'
       ? 'System'
-      : (isOutgoing ? (context.myName || 'Me') : (context.chatName || 'Contact'));
+      : (isOutgoing ? (context.myName || 'Me') : (isGroup ? (senderRaw || 'Contact') : (context.chatName || 'Contact')));
 
-    // 4. Detect reply/quote BEFORE extracting body so body never duplicates quote
-    const quoteEl = this.findQuoteElement(el);
-    const replyTo = this.extractQuote(quoteEl, context);
-
-    // 5. Extract message body (excluding quoteEl)
-    let text = this.extractText(el, type, quoteEl);
-    if (!text && type === 'text') return null;
+    // 7. Extract message body (excluding quoteEl, sender header, meta, reactions; preserving emojis)
+    let text = this.extractText(el, type, quoteEl, visibleSender.el);
     if (type === 'text') {
-      const clean = cleanMessageText(text);
-      text = clean.text || text;
+      // Do NOT run Messenger's cleanMessageText on WhatsApp — it strips real words like "Sent " / "Delivered "
+      text = this._stripInvisible(text).trim();
+      if (!text) return null;
     }
 
     // Verify body !== quoted text unless the bubble genuinely has its own non-quote text node
     if (replyTo && replyTo.text && text && text.trim() === replyTo.text.trim()) {
-      const ownTextNodes = Array.from(el.querySelectorAll('span.selectable-text, .copyable-text'))
-        .filter(n => !quoteEl || !quoteEl.contains(n));
-      if (ownTextNodes.length === 0) {
-        if (type === 'text') return null;
+      const ownTextNodes = Array.from(el.querySelectorAll?.('span.selectable-text, .copyable-text') || [])
+        .filter(n => !quoteEl || !this._isInside(n, quoteEl));
+      if (ownTextNodes.length === 0 && type === 'text') {
+        return null;
       }
     }
 
-    // 6. Edited flag & reactions
-    const metaText = (el.querySelector('[data-testid="msg-meta"]')?.textContent || '').trim();
-    const isEdited = !!(el.querySelector('[data-testid="edited-message-label"]') || /\bEdited\b/i.test(metaText));
+    // 8. Edited flag & reactions
+    const metaText = (el.querySelector?.('[data-testid="msg-meta"]')?.textContent || '').trim();
+    const isEdited = !!(el.querySelector?.('[data-testid="edited-message-label"]') || /\bEdited\b/i.test(metaText));
     const reactions = this.extractReactions(el);
 
     // Unique stable ID
@@ -693,9 +1313,10 @@ export class WhatsAppAdapter extends BaseAdapter {
     return {
       id: key,
       domId: dataId || null,
+      authorJid: authorJid || null,
       fingerprint,
       timestamp: timestamp ? timestamp.toISOString() : null,
-      timestampApproximate: false,
+      timestampApproximate,
       sender,
       senderRaw,
       text,
@@ -712,19 +1333,30 @@ export class WhatsAppAdapter extends BaseAdapter {
   /**
    * Find the visual bubble element of a row (the element that is shifted left/right).
    */
-  findBubble(el) {
-    const cand = el.querySelector('[data-testid="msg-container"]') ||
-                 el.querySelector('[data-pre-plain-text]')?.parentElement ||
-                 el.querySelector('.copyable-text')?.parentElement ||
+  findBubble(el, quoteEl = null) {
+    const preEl = this.findOuterPrePlainEl(el, quoteEl);
+    let copyableParent = null;
+    try {
+      const copyables = el.querySelectorAll?.('.copyable-text') || [];
+      for (const c of copyables) {
+        if (quoteEl && this._isInside(c, quoteEl)) continue;
+        copyableParent = c.parentElement;
+        break;
+      }
+    } catch (_) {}
+    const cand = el.querySelector?.('[data-testid="msg-container"]') ||
+                 preEl?.parentElement ||
+                 copyableParent ||
+                 el.querySelector?.('.message-in, .message-out') ||
                  null;
     return cand || el;
   }
 
   /** Background colour of the bubble (first non-transparent colour from bubble up to the row). */
-  getBubbleColor(el) {
+  getBubbleColor(el, quoteEl = null) {
     try {
       if (typeof getComputedStyle !== 'function') return null;
-      let node = this.findBubble(el);
+      let node = this.findBubble(el, quoteEl);
       for (let i = 0; node && i < 6; i++) {
         const bg = getComputedStyle(node).backgroundColor || '';
         const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
@@ -742,7 +1374,7 @@ export class WhatsAppAdapter extends BaseAdapter {
    * Independent direction signals. true = mine, false = contact's, null = no opinion.
    * Reply-quote labels are NOT signals (the quote element is excluded from every check).
    */
-  collectDirectionVotes(el, dataId, rawPreSender, context = {}) {
+  collectDirectionVotes(el, dataId, rawPreSender, context = {}, quoteEl = null) {
     const votes = { class: null, geometry: null, ticks: null, name: null, colorRgb: null };
 
     // a) Container class / ancestor / data-id prefix
@@ -758,17 +1390,27 @@ export class WhatsAppAdapter extends BaseAdapter {
     // b) Geometry relative to the message pane
     try {
       if (context.paneRect && typeof el.getBoundingClientRect === 'function') {
-        votes.geometry = geometryVote(this.findBubble(el).getBoundingClientRect(), context.paneRect);
+        votes.geometry = geometryVote(this.findBubble(el, quoteEl).getBoundingClientRect(), context.paneRect);
       }
     } catch (_) {}
 
-    // c) Delivery status icons (only outgoing messages have ticks)
+    // c) Delivery status icons (only outgoing messages have ticks; ignore quoteEl)
     try {
-      const meta = el.querySelector('[data-testid="msg-meta"]');
-      if (el.querySelector(OUTGOING_TICK_SELECTORS)) {
+      const metaCandidates = el.querySelectorAll?.('[data-testid="msg-meta"]') || [];
+      let meta = Array.from(metaCandidates).find(m => !quoteEl || !this._isInside(m, quoteEl)) || null;
+      if (!meta && metaCandidates.length === 0 && !quoteEl) {
+        meta = el.querySelector?.('[data-testid="msg-meta"]') || null;
+      }
+      const tickCandidates = el.querySelectorAll?.(OUTGOING_TICK_SELECTORS) || [];
+      let hasTickEl = Array.from(tickCandidates).some(t => !quoteEl || !this._isInside(t, quoteEl));
+      if (!hasTickEl && tickCandidates.length === 0 && !quoteEl) {
+        hasTickEl = Boolean(el.querySelector?.(OUTGOING_TICK_SELECTORS));
+      }
+      if (hasTickEl) {
         votes.ticks = true;
       } else {
-        const labelled = Array.from(el.querySelectorAll('[aria-label]'))
+        const labelled = Array.from(el.querySelectorAll?.('[aria-label]') || [])
+          .filter(n => !quoteEl || !this._isInside(n, quoteEl))
           .some(n => isTickLabel(n.getAttribute('aria-label')));
         if (labelled) votes.ticks = true;
         else if (meta) votes.ticks = false;
@@ -776,7 +1418,7 @@ export class WhatsAppAdapter extends BaseAdapter {
     } catch (_) {}
 
     // d) Bubble colour (clustered later across the first 50 rows)
-    votes.colorRgb = this.getBubbleColor(el);
+    votes.colorRgb = this.getBubbleColor(el, quoteEl);
 
     // e) data-pre-plain-text name vs my profile name / chat name
     votes.name = nameVote(rawPreSender, { myName: context.myName, chatName: context.chatName, chatType: context.chatType });
@@ -786,11 +1428,16 @@ export class WhatsAppAdapter extends BaseAdapter {
 
   extractReactions(el) {
     try {
-      const rxEls = el.querySelectorAll('[data-testid="reaction-bubble"], button[aria-label*="reaction" i]');
+      const rxEls = el.querySelectorAll?.('[data-testid="reaction-bubble"], button[aria-label*="reaction" i], button[aria-label*="reacted" i]') || [];
       const out = [];
       for (const r of rxEls) {
-        const txt = (r.innerText || r.textContent || r.getAttribute('aria-label') || '').trim();
-        if (txt) out.push(txt.replace(/\s+/g, ' '));
+        const parsed = extractValidReactions(r, r.innerText || r.textContent || '');
+        if (parsed.length > 0) {
+          for (const p of parsed) out.push(p);
+        } else {
+          const fallback = (r.innerText || r.textContent || r.getAttribute?.('aria-label') || '').trim();
+          if (fallback && containsEmojiGlyph(fallback)) out.push(fallback.replace(/\s+/g, ' '));
+        }
       }
       return Array.from(new Set(out));
     } catch (_) {
@@ -818,14 +1465,25 @@ export class WhatsAppAdapter extends BaseAdapter {
   parsePrePlainText(str) {
     if (!str) return { timestamp: null, sender: null };
 
-    // Format: "[1:22 AM, 11/5/2026] Name: "
-    // Name is everything after "] " up to the LAST ":" (handles colons inside display names).
-    const bracketMatch = str.match(/\[(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?),\s*([0-9./-]+)\]\s*(.+)$/);
-    if (!bracketMatch) return { timestamp: null, sender: null };
+    // Normalize narrow no-break spaces and dotted meridiem ("a.m." / "p.m.")
+    const norm = this._stripInvisible(str)
+      .replace(/[\u00A0\u202F\u2007\u2009]/g, ' ')
+      .replace(/\b([ap])\.m\./gi, '$1M');
 
-    const [, timeStr, dateStr, rest] = bracketMatch;
+    // Order A: "[1:22 AM, 11/5/2026] Name: "
+    let bracketMatch = norm.match(/\[(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?),\s*([0-9./-]+)\]\s*(.+)$/);
+    let timeStr, dateStr, rest;
+    if (bracketMatch) {
+      [, timeStr, dateStr, rest] = bracketMatch;
+    } else {
+      // Order B: "[11/5/2026, 1:22 AM] Name: "
+      bracketMatch = norm.match(/\[([0-9./-]+),\s*(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\]\s*(.+)$/);
+      if (!bracketMatch) return { timestamp: null, sender: null };
+      [, dateStr, timeStr, rest] = bracketMatch;
+    }
+
     const lastColonIdx = rest.lastIndexOf(':');
-    const rawSender = lastColonIdx > 0 ? rest.slice(0, lastColonIdx) : rest;
+    const rawSender = this._stripLeadingTilde(lastColonIdx > 0 ? rest.slice(0, lastColonIdx) : rest);
     const date = this.parseDateTime(dateStr, timeStr);
 
     return {
@@ -863,8 +1521,8 @@ export class WhatsAppAdapter extends BaseAdapter {
         hours = parseInt(tMatch[1], 10);
         minutes = parseInt(tMatch[2], 10);
       }
-      if (/pm/i.test(timeStr) && hours < 12) hours += 12;
-      if (/am/i.test(timeStr) && hours === 12) hours = 0;
+      if (/p\.?m\.?/i.test(timeStr) && hours < 12) hours += 12;
+      if (/a\.?m\.?/i.test(timeStr) && hours === 12) hours = 0;
 
       const d = new Date(year, month - 1, day, hours, minutes);
       return isNaN(d.getTime()) ? null : d;
@@ -873,71 +1531,118 @@ export class WhatsAppAdapter extends BaseAdapter {
     }
   }
 
-  detectMediaType(el) {
+  detectMediaType(el, quoteEl = null) {
     if (!el) return null;
-    if (el.querySelector('[data-testid="audio-player"], [data-icon="audio-play"], [data-testid="ptt-play"]')) return 'voice';
-    if (el.querySelector('[data-testid="sticker"], [class*="sticker"]')) return 'sticker';
-    if (el.querySelector('[data-testid="media-play"], video')) return 'video';
-    if (el.querySelector('img[src*="blob:"], [data-testid="image-thumb"], [class*="image-thumb"]')) return 'image';
-    if (el.querySelector('[data-testid="document-thumb"], [data-icon="document"]')) return 'file';
-    if (el.querySelector('[data-testid="location-thumb"], [data-icon="location"]')) return 'location';
-    if (el.querySelector('[data-testid="vcard-container"], [data-icon="contact"]')) return 'contact';
-    if (el.querySelector('[data-testid="poll-container"], [data-icon="poll"]')) return 'poll';
-    if (el.querySelector('[data-icon="missed-call"], [data-icon="call"]')) return 'call';
+    const matchOutsideQuote = (sel) => {
+      try {
+        const nodes = el.querySelectorAll?.(sel) || [];
+        for (const n of nodes) {
+          if (quoteEl && this._isInside(n, quoteEl)) continue;
+          return n;
+        }
+        if (nodes.length === 0 && !quoteEl) {
+          return el.querySelector?.(sel) || null;
+        }
+      } catch (_) {}
+      return null;
+    };
+
+    if (matchOutsideQuote('[data-testid="audio-player"], [data-icon*="audio-play"], [data-icon*="ptt"], [data-testid="ptt-play"], button[aria-label*="Play voice" i]')) return 'voice';
+    if (matchOutsideQuote('[data-testid="sticker"], [data-icon*="sticker"], [class*="sticker"], img[aria-label*="Sticker" i]')) return 'sticker';
+    if (matchOutsideQuote('[data-testid="media-play"], video')) return 'video';
+
+    // Image check: ignore avatars, small icons, and inline emoji <img>
+    try {
+      const imgCandidates = el.querySelectorAll?.('img[src*="blob:"], [data-testid="image-thumb"], [class*="image-thumb"], [aria-label*="Open picture" i]') || [];
+      for (const img of imgCandidates) {
+        if (quoteEl && this._isInside(img, quoteEl)) continue;
+        if ((img.tagName || '').toUpperCase() === 'IMG') {
+          const src = img.getAttribute?.('src') || '';
+          if (/pps\.whatsapp\.net|avatar/i.test(src)) continue;
+          if (img.classList?.contains?.('emoji')) continue;
+          if (img.closest?.('[data-testid*="avatar"], [class*="avatar"]')) continue;
+          const w = parseInt(img.getAttribute?.('width') || img.width || 0, 10);
+          const h = parseInt(img.getAttribute?.('height') || img.height || 0, 10);
+          if (w > 0 && h > 0 && w <= 44 && h <= 44) continue;
+        }
+        return 'image';
+      }
+    } catch (_) {}
+
+    if (matchOutsideQuote('[data-testid="document-thumb"], [data-icon*="document"]')) return 'file';
+    if (matchOutsideQuote('[data-testid="location-thumb"], [data-icon*="location"]')) return 'location';
+    if (matchOutsideQuote('[data-testid="vcard-container"], [data-icon="contact"]')) return 'contact';
+    if (matchOutsideQuote('[data-testid="poll-container"], [data-icon*="poll"]')) return 'poll';
+    if (matchOutsideQuote('[data-icon*="missed-call"], [data-icon="call"], [data-icon*="video-call"]')) return 'call';
     return null;
   }
 
-  detectMessageType(el) {
-    const media = this.detectMediaType(el);
+  detectMessageType(el, quoteEl = null) {
+    // 1. Check explicit system message container or centered system event row first
+    const hasSysContainer = Boolean(el.querySelector?.('[data-testid="system-message-container"]'));
+    const nonQuoteText = this._getNonQuoteText(el, quoteEl).trim();
+    if (hasSysContainer || INTRO_BLOCK_PATTERNS.some(rx => rx.test(nonQuoteText))) {
+      return 'system';
+    }
+
+    const hasMsgDirClass = Boolean(
+      el.classList?.contains?.('message-in') ||
+      el.classList?.contains?.('message-out') ||
+      el.querySelector?.('.message-in, .message-out')
+    );
+    const hasOuterPre = Boolean(this.findOuterPrePlainText(el, quoteEl));
+    if (!hasMsgDirClass && !hasOuterPre && nonQuoteText && LOCALIZED_SYSTEM_PATTERNS.some(rx => rx.test(nonQuoteText))) {
+      return 'system';
+    }
+
+    // 2. Media types (excluding quoteEl)
+    const media = this.detectMediaType(el, quoteEl);
     if (media) return media;
 
-    const textContent = el.textContent || '';
+    // 3. Deleted message detection (excluding quoteEl so replying to a deleted message stays 'text')
     for (const rx of LOCALIZED_DELETED_PATTERNS) {
-      if (rx.test(textContent)) return 'deleted';
-    }
-    if (textContent.includes('Messages and calls are end-to-end encrypted') ||
-        el.querySelector('[data-testid="system-message-container"]')) {
-      return 'system';
+      if (rx.test(nonQuoteText)) return 'deleted';
     }
 
     return 'text';
   }
 
-  extractCaptionText(el, quoteEl = null) {
-    const selectors = [this.selectors.messageText.primary, ...this.selectors.messageText.fallbacks];
-    for (const sel of selectors) {
-      try {
-        const candidates = el.querySelectorAll(sel);
-        for (const cand of candidates) {
-          if (quoteEl && quoteEl.contains(cand)) continue;
-          const txt = (cand.innerText || cand.textContent || '').trim();
-          if (txt && !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(txt)) return txt;
-        }
-      } catch (_) {}
+  extractCaptionText(el, quoteEl = null, senderHeaderEl = null) {
+    const bodyNodes = this._collectBodyNodes(el, quoteEl, senderHeaderEl);
+    const excludeEls = [quoteEl, senderHeaderEl].filter(Boolean);
+    const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+    if (metaEl) excludeEls.push(metaEl);
+
+    const parts = [];
+    for (const cand of bodyNodes) {
+      const txt = this._stripInvisible(this.extractNodeTextWithEmojis(cand, excludeEls)).trim();
+      if (txt && !/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?$/i.test(txt)) {
+        parts.push(txt);
+      }
     }
-    return '';
+    return parts.join('\n').trim();
   }
 
-  extractText(el, type, quoteEl = null) {
+  extractText(el, type, quoteEl = null, senderHeaderEl = null) {
     switch (type) {
       case 'voice': {
-        const durEl = el.querySelector('[data-testid="audio-player"] span, [data-testid="ptt-duration"]');
+        const durEl = el.querySelector?.('[data-testid="audio-player"] span, [data-testid="ptt-duration"]');
         const dur = durEl ? (durEl.textContent || '').trim() : '';
         return /\d+:\d{2}/.test(dur) ? `[voice message (${dur})]` : '[voice message]';
       }
       case 'sticker': return '[sticker]';
       case 'video': {
-        const cap = this.extractCaptionText(el, quoteEl);
+        const cap = this.extractCaptionText(el, quoteEl, senderHeaderEl);
         return cap ? `[video] ${cap}` : '[video]';
       }
       case 'image': {
-        const cap = this.extractCaptionText(el, quoteEl);
+        const cap = this.extractCaptionText(el, quoteEl, senderHeaderEl);
         return cap ? `[image] ${cap}` : '[image]';
       }
       case 'file': {
-        const nameEl = el.querySelector('[data-testid="document-thumb"] span[title], [data-testid="document-name"]');
+        const nameEl = el.querySelector?.('[data-testid="document-thumb"] span[title], [data-testid="document-name"]');
         const fname = nameEl ? (nameEl.getAttribute('title') || nameEl.textContent || '').trim() : '';
-        const cap = this.extractCaptionText(el, quoteEl);
+        const cap = this.extractCaptionText(el, quoteEl, senderHeaderEl);
         if (fname) {
           return cap && cap !== fname ? `[document: ${fname}] ${cap}` : `[document: ${fname}]`;
         }
@@ -947,35 +1652,46 @@ export class WhatsAppAdapter extends BaseAdapter {
       case 'contact':  return '[contact]';
       case 'poll':     return '[poll]';
       case 'call': {
-        const callTxt = (el.textContent || '').toLowerCase();
+        const callTxt = this._getNonQuoteText(el, quoteEl).toLowerCase();
         return callTxt.includes('missed') ? '[call (missed)]' : '[call]';
       }
       case 'deleted': return 'This message was deleted';
       case 'system':
-        return (el.innerText || el.textContent || '').trim();
+        return this._stripInvisible(this._getNonQuoteText(el, quoteEl)).trim();
       case 'text':
       default: {
-        const selectors = [this.selectors.messageText.primary, ...this.selectors.messageText.fallbacks];
-        for (const sel of selectors) {
-          try {
-            const candidates = el.querySelectorAll(sel);
-            for (const cand of candidates) {
-              if (quoteEl && quoteEl.contains(cand)) continue;
-              const txt = cand.innerText || cand.textContent || '';
-              if (txt.trim()) return txt;
-            }
-          } catch (_) {}
+        const excludeEls = [quoteEl, senderHeaderEl].filter(Boolean);
+        const metaEl = el.querySelector?.('[data-testid="msg-meta"]') || null;
+        if (metaEl) excludeEls.push(metaEl);
+        try {
+          const rxEls = el.querySelectorAll?.('[data-testid="reaction-bubble"], button[aria-label*="reaction" i], button[aria-label*="reacted" i]') || [];
+          for (const r of rxEls) excludeEls.push(r);
+        } catch (_) {}
+
+        const bodyNodes = this._collectBodyNodes(el, quoteEl, senderHeaderEl);
+        if (bodyNodes.length > 0) {
+          const joined = bodyNodes
+            .map(n => this.extractNodeTextWithEmojis(n, excludeEls).trim())
+            .filter(Boolean)
+            .join('\n')
+            .trim();
+          if (joined) return joined;
         }
 
-        const copyables = el.querySelectorAll('.copyable-text');
-        for (const c of copyables) {
-          if (quoteEl && quoteEl.contains(c)) continue;
-          const txt = c.innerText || c.textContent || '';
-          if (txt.trim()) return txt;
+        const copyables = Array.from(el.querySelectorAll?.('.copyable-text') || [])
+          .filter(c => !excludeEls.some(ex => ex && (ex === c || this._isInside(c, ex))));
+        const dedupCopyables = copyables.filter(c => !copyables.some(o => o !== c && this._isInside(c, o)));
+        if (dedupCopyables.length > 0) {
+          const joined = dedupCopyables
+            .map(c => this.extractNodeTextWithEmojis(c, excludeEls).trim())
+            .filter(Boolean)
+            .join('\n')
+            .trim();
+          if (joined) return joined;
         }
 
-        // Fallback: full text minus quoteEl text if present
-        let raw = (el.innerText || el.textContent || '').trim();
+        // Fallback: full text minus excluded elements
+        let raw = this.extractNodeTextWithEmojis(el, excludeEls).trim();
         if (quoteEl) {
           const qRaw = (quoteEl.innerText || quoteEl.textContent || '').trim();
           if (qRaw && raw.startsWith(qRaw)) {

@@ -329,23 +329,20 @@
 
   async function handleGetChatInfo(sendResponse) {
     try {
-      const { getAdapter } = await import(chrome.runtime.getURL('content/adapters/index.js'));
-      const adapter = getAdapter(window.location.href);
+      const adapter = await getCachedAdapter();
       if (!adapter) {
-        sendResponse({ ok: true, hasOpenChat: false, chatName: '', platform: null, detectedMyName: null });
+        sendResponse({ ok: true, hasOpenChat: false, chatName: '', platform: null, detectedMyName: null, chatKey: '' });
         return;
       }
-      const hasOpenChat = adapter.name === 'WhatsApp'
-        ? Boolean(document.querySelector('#main'))
-        : Boolean(
-          adapter.getScrollContainer(document) ||
-          document.querySelector('div[role="main"] header, div[role="main"] [role="row"], div[role="main"] [role="gridcell"]')
-        );
-      const chatName = hasOpenChat ? (adapter.getChatName(document) || '') : '';
-      const detectedMyName = (hasOpenChat && typeof adapter.detectMyProfileName === 'function')
-        ? (adapter.detectMyProfileName(document) || null)
-        : null;
-      sendResponse({ ok: true, hasOpenChat, chatName, platform: adapter.name, detectedMyName });
+      const snap = readCurrentChatSnapshot(adapter);
+      if (snap.hasOpenChat && snap.chatName && !isPlaceholderChatName(snap.chatName)) {
+        lastReportedKey = snap.chatKey;
+        lastReportedChatName = snap.chatName;
+      } else if (!snap.hasOpenChat) {
+        lastReportedKey = snap.chatKey;
+        lastReportedChatName = '';
+      }
+      sendResponse({ ok: true, ...snap });
     } catch (err) {
       sendResponse({ ok: false, hasOpenChat: false, chatName: '', error: err?.message || 'Failed to read chat info' });
     }
@@ -368,12 +365,55 @@
   }
 
   // ─── Instant Chat Switch & Rename Observer ─────────────────────────────────
+  let cachedAdapter = null;
   let lastReportedChatName = '';
+  let lastReportedKey = '';
+  let lastObservedHref = typeof location !== 'undefined' ? location.href : '';
   let switchDebounceTimer = null;
   let headerObserver = null;
   let observedHeaderEl = null;
+  let mainHostObserver = null;
+  let observedMainHost = null;
   let bootstrapObserver = null;
   let lastBootstrapCheckAt = 0;
+
+  function isPlaceholderChatName(name) {
+    return !name || name === 'Messenger chat' || name === 'WhatsApp chat' || name === 'Unknown Chat';
+  }
+
+  async function getCachedAdapter() {
+    if (cachedAdapter && typeof cachedAdapter.detect === 'function' && cachedAdapter.detect(window.location.href)) {
+      return cachedAdapter;
+    }
+    try {
+      const { getAdapter } = await import(chrome.runtime.getURL('content/adapters/index.js'));
+      cachedAdapter = getAdapter(window.location.href) || null;
+      return cachedAdapter;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function readCurrentChatSnapshot(adapter) {
+    const hasOpenChat = adapter.name === 'WhatsApp'
+      ? Boolean(document.querySelector('#main'))
+      : Boolean(
+        adapter.getScrollContainer(document) ||
+        document.querySelector('div[role="main"] header, div[role="main"] [role="row"], div[role="main"] [role="gridcell"]')
+      );
+    const chatName = hasOpenChat ? (adapter.getChatName(document) || '') : '';
+    const detectedMyName = (hasOpenChat && typeof adapter.detectMyProfileName === 'function')
+      ? (adapter.detectMyProfileName(document) || null)
+      : null;
+    const chatKey = adapter.name === 'Messenger'
+      ? `${adapter.name}|${hasOpenChat}|${location.pathname}|${chatName}`
+      : `${adapter.name}|${hasOpenChat}|${chatName}`;
+    return { hasOpenChat, chatName, platform: adapter.name, detectedMyName, chatKey };
+  }
+
+  function findMainContainerEl() {
+    return document.querySelector('#main') || document.querySelector('div[role="main"]');
+  }
 
   function findChatHeaderTarget() {
     return document.querySelector('#main header') ||
@@ -388,81 +428,141 @@
     }
   }
 
-  function attachHeaderObserver() {
+  function attachChatObservers() {
+    const mainEl = findMainContainerEl();
     const target = findChatHeaderTarget();
+
+    // 1. Observe #main header (title, subtitle, attributes)
     if (target) {
       disconnectBootstrapObserver();
-      if (observedHeaderEl !== target) {
+      if (observedHeaderEl !== target || !observedHeaderEl.isConnected) {
         if (headerObserver) headerObserver.disconnect();
         observedHeaderEl = target;
-        headerObserver = new MutationObserver(notifyChatChange);
-        headerObserver.observe(target, { childList: true, characterData: true, subtree: true });
+        headerObserver = new MutationObserver(() => notifyChatChange(60));
+        headerObserver.observe(target, {
+          childList: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['title', 'aria-label'],
+          subtree: true
+        });
       }
-      return;
-    }
-
-    if (headerObserver) {
+    } else if (headerObserver) {
       headerObserver.disconnect();
       headerObserver = null;
       observedHeaderEl = null;
     }
 
-    if (!bootstrapObserver && document.body) {
+    // 2. Observe #main's parent so React unmounting/remounting #main triggers instant re-attach
+    const hostEl = mainEl?.parentElement || null;
+    if (hostEl && hostEl.isConnected) {
+      if (observedMainHost !== hostEl) {
+        if (mainHostObserver) mainHostObserver.disconnect();
+        observedMainHost = hostEl;
+        mainHostObserver = new MutationObserver(() => {
+          attachChatObservers();
+          notifyChatChange(60);
+        });
+        mainHostObserver.observe(hostEl, { childList: true });
+      }
+    } else {
+      if (mainHostObserver) {
+        mainHostObserver.disconnect();
+        mainHostObserver = null;
+        observedMainHost = null;
+      }
+    }
+
+    // 3. Bootstrap observer when #main or its host is not yet mounted
+    if ((!target || !hostEl || !hostEl.isConnected) && !bootstrapObserver && document.body) {
       bootstrapObserver = new MutationObserver(() => {
         const now = Date.now();
-        if (now - lastBootstrapCheckAt < 1000) return;
+        if (now - lastBootstrapCheckAt < 150) return;
         lastBootstrapCheckAt = now;
         if (findChatHeaderTarget()) {
-          attachHeaderObserver();
-          notifyChatChange();
+          attachChatObservers();
+          notifyChatChange(60);
         }
       });
       bootstrapObserver.observe(document.body, { childList: true, subtree: true });
     }
   }
 
-  function notifyChatChange() {
-    attachHeaderObserver();
+  async function checkAndEmitChatChange() {
+    if (session && BUSY_STATES.has(session.state)) return;
+    try {
+      const adapter = await getCachedAdapter();
+      if (!adapter) return;
+      const snap = readCurrentChatSnapshot(adapter);
+      if (snap.hasOpenChat && isPlaceholderChatName(snap.chatName)) return;
+
+      if (snap.chatKey !== lastReportedKey) {
+        const switched = lastReportedKey !== '';
+        lastReportedKey = snap.chatKey;
+        lastReportedChatName = snap.chatName;
+        if (switched && session && session.state === 'ready' && session.chatName !== snap.chatName) {
+          discardSession();
+        }
+        chrome.runtime.sendMessage({
+          type: 'CHAT_CHANGED',
+          payload: snap
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function notifyChatChange(delayMs = 80) {
+    attachChatObservers();
     // Never interrupt an active step. In "Ready to scan" a chat switch resets to idle.
     if (session && BUSY_STATES.has(session.state)) return;
     if (switchDebounceTimer) clearTimeout(switchDebounceTimer);
-
-    switchDebounceTimer = setTimeout(async () => {
-      try {
-        const { getAdapter } = await import(chrome.runtime.getURL('content/adapters/index.js'));
-        const adapter = getAdapter(window.location.href);
-        if (!adapter) return;
-
-        const currentName = adapter.getChatName(document);
-        if (currentName &&
-            currentName !== lastReportedChatName &&
-            currentName !== 'Messenger chat' &&
-            currentName !== 'WhatsApp chat' &&
-            currentName !== 'Unknown Chat') {
-          const switched = lastReportedChatName !== '';
-          lastReportedChatName = currentName;
-          if (switched && session && session.state === 'ready' && session.chatName !== currentName) {
-            discardSession();
-          }
-          chrome.runtime.sendMessage({
-            type: 'CHAT_CHANGED',
-            payload: { chatName: currentName, platform: adapter.name }
-          }).catch(() => {});
-        }
-      } catch (_) {}
-    }, 280);
+    switchDebounceTimer = setTimeout(() => {
+      checkAndEmitChatChange();
+    }, delayMs);
   }
 
-  window.addEventListener('popstate', notifyChatChange);
-  window.addEventListener('hashchange', notifyChatChange);
+  // Instant user-intent triggers: click on chat list or keyboard navigation
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || typeof t.closest !== 'function') return;
+    if (t.closest('#pane-side, div[role="navigation"], [role="listitem"], [role="row"], a[href*="/t/"]')) {
+      notifyChatChange(60);
+      setTimeout(() => { checkAndEmitChatChange(); }, 250);
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter' || e.key === 'Escape') {
+      notifyChatChange(80);
+      setTimeout(() => { checkAndEmitChatChange(); }, 250);
+    }
+  }, { passive: true });
+
+  window.addEventListener('popstate', () => notifyChatChange(60));
+  window.addEventListener('hashchange', () => notifyChatChange(60));
 
   // Observe title element for conversation navigation / rename
   const titleEl = document.querySelector('title');
   if (titleEl) {
-    new MutationObserver(notifyChatChange).observe(titleEl, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => notifyChatChange(60)).observe(titleEl, { childList: true, characterData: true, subtree: true });
   }
 
-  attachHeaderObserver();
+  attachChatObservers();
+
+  // Lightweight safety watchdog (750ms) to catch React unmounts, URL changes, or missed mutations
+  setInterval(() => {
+    if (session && BUSY_STATES.has(session.state)) return;
+    const hrefNow = typeof location !== 'undefined' ? location.href : '';
+    const needReattach =
+      !observedHeaderEl || !observedHeaderEl.isConnected ||
+      !observedMainHost || !observedMainHost.isConnected ||
+      hrefNow !== lastObservedHref;
+    if (needReattach) {
+      lastObservedHref = hrefNow;
+      attachChatObservers();
+    }
+    checkAndEmitChatChange();
+  }, 750);
 
   // ─── Global Error Capture (extension-origin only) ──────────────────────────
   let lastReportedErrorAt = 0;

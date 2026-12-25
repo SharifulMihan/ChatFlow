@@ -1490,12 +1490,38 @@ export function isParticipantOrAvatarNameOnly(raw, options = {}) {
 }
 
 /**
+ * Check if a string looks like a phone number (e.g. "+880 1712-345678", "(555) 123-4567", "01712345678").
+ * Rejects times, dates, and strings containing slashes or colons.
+ * @param {string} raw
+ * @returns {boolean}
+ */
+export function isPhoneNumberLike(raw) {
+  if (!raw || typeof raw !== 'string') return false;
+  const s = raw
+    .replace(/[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return false;
+  if (s.includes('/') || s.includes(':')) return false;
+  if (isTimeOrDateString(s)) return false;
+
+  const digits = s.replace(/\D/g, '');
+  if (/^\+[\d\s\-().]{6,22}$/.test(s)) {
+    return digits.length >= 7 && digits.length <= 20;
+  }
+  if (/^[\d\s\-().]{10,20}$/.test(s)) {
+    return digits.length >= 10 && digits.length <= 15;
+  }
+  return false;
+}
+
+/**
  * Sanitize a raw sender name.
  * - Strips invisible/RTL control characters.
  * - Trims and removes leading/trailing colons and spaces ("You::" -> "You", "Raj::" -> "Raj").
  * - Rejects time/date strings ("1:22 AM", "17:45", "11/5/2026", "Yesterday") -> returns null.
  * - Rejects UI button/menu strings ("Controls and Settings", "Settings", "Menu", etc.) -> returns null.
- * - Rejects empty/non-letter-only/system-accessibility strings -> returns null.
+ * - Rejects empty/non-letter-only/system-accessibility strings -> returns null (except phone numbers).
  * - Maps localized "You" to options.myName (when valid) if provided.
  * @param {string} raw
  * @param {{ myName?: string }} [options={}]
@@ -1518,8 +1544,8 @@ export function sanitizeSenderName(raw, options = {}) {
   // 4. Reject anything that looks like a time or date
   if (isTimeOrDateString(s)) return null;
 
-  // 5. Reject pure accessibility/punctuation/emoji-only strings
-  if (isEmojiOnlySender(s)) return null;
+  // 5. Reject pure accessibility/punctuation/emoji-only strings (allow phone numbers as fallback senders)
+  if (isEmojiOnlySender(s) && !isPhoneNumberLike(s)) return null;
 
   // 6. Map localized "You" to user's display name if provided and safe
   if (options.myName && !isBlockedUiName(options.myName) && isLocalizedYou(s)) {

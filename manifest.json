@@ -64,8 +64,7 @@
       "matches": [
         "https://web.whatsapp.com/*",
         "https://www.messenger.com/*",
-        "https://www.facebook.com/messages/*",
-        "https://www.facebook.com/messages"
+        "https://www.facebook.com/*"
       ]
     }
   ]

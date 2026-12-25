@@ -12,7 +12,7 @@
     "release:major": "node scripts/version-manager.js bump major",
     "build:zip": "node scripts/version-manager.js zip",
     "lint": "eslint .",
-    "test": "npm run version:check && node tests/test_all.js && node tests/test_part1_to_4.js && node tests/test_direction.js && node tests/test_messenger_bugreport.js && node tests/test_release_readiness.js"
+    "test": "npm run version:check && node tests/test_all.js && node tests/test_part1_to_4.js && node tests/test_direction.js && node tests/test_messenger_bugreport.js && node tests/test_release_readiness.js && node tests/test_accuracy_and_chat_switch.js"
   },
   "devDependencies": {
     "eslint": "^10.15.0"

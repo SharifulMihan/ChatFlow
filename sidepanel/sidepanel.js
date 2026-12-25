@@ -67,6 +67,8 @@ const AppState = {
 
 let currentTab = null;
 let currentPlatform = 'WhatsApp';
+let currentChatKey = '';
+let lastChatChangedAt = 0;
 let cachedMessages = null;
 let cachedStats = null;
 let activeRailTab = 'overview';
@@ -737,10 +739,11 @@ async function getChatInfoFromPage(tabId, _platform) {
     return {
       hasOpenChat,
       chatName: sanitizeChatName(resp?.chatName || '', hasOpenChat ? 'Chat' : ''),
-      detectedMyName: resp?.detectedMyName || ''
+      detectedMyName: resp?.detectedMyName || '',
+      chatKey: resp?.chatKey || ''
     };
   } catch (_) {
-    return { hasOpenChat: false, chatName: '', detectedMyName: '' };
+    return { hasOpenChat: false, chatName: '', detectedMyName: '', chatKey: '' };
   }
 }
 
@@ -782,6 +785,7 @@ async function init() {
     }
 
     const chatName = sanitizeChatName(info.chatName) || 'Active Chat';
+    currentChatKey = info.chatKey || `${currentPlatform}|true|${chatName}`;
     $('top-chat-title').textContent = chatName;
     $('top-avatar').textContent = getInitials(chatName);
 
@@ -1983,16 +1987,33 @@ function renderCompleteCard(messages, stats, checksIncompleteFlag = false) {
     const isPartial = !!stats.isPartial;
     const hasValidDates = !!(dStart && dEnd);
     const dupCount = stats.integrity?.duplicates || 0;
+    const isGroupChat = stats.chatType === 'group' || stats.integrity?.chatType === 'group' || pStats.length > 2;
+    const hasFallbackContact = isGroupChat && pStats.some(p => p.name === 'Contact');
+
+    let participantsTitle = 'Sender direction needs confirmation';
+    let participantsDetail = 'Click "Confirm who is who" to verify which side of the conversation is yours.';
+    if (!dirLow) {
+      if (isGroupChat) {
+        const previewNames = pStats.map(p => p.name).slice(0, 3).join(', ');
+        const extra = pStats.length > 3 ? ` +${pStats.length - 3} more` : '';
+        participantsTitle = `${pStats.length} participants identified (${previewNames}${extra})`;
+        participantsDetail = hasFallbackContact
+          ? 'Group participants were separated, but one or more senders fell back to "Contact" because their name was not exposed in the DOM.'
+          : 'Group participants and outgoing messages were separated cleanly.';
+      } else if (pStats.length === 2) {
+        participantsTitle = `Both participants identified (${pStats.map(p => p.name).slice(0, 2).join(' & ') || 'OK'})`;
+        participantsDetail = 'Outgoing and incoming messages were separated with high signal agreement.';
+      } else {
+        participantsTitle = `${pStats.length} participant identified (${pStats[0]?.name || 'OK'})`;
+        participantsDetail = 'Outgoing and incoming messages were separated with high signal agreement.';
+      }
+    }
 
     items = [
       {
-        ok: !dirLow,
-        title: !dirLow
-          ? `Both participants identified (${pStats.map(p => p.name).slice(0, 2).join(' & ') || 'OK'})`
-          : 'Sender direction needs confirmation',
-        detail: !dirLow
-          ? 'Outgoing and incoming messages were separated with high signal agreement.'
-          : 'Click "Confirm who is who" to verify which side of the conversation is yours.'
+        ok: !dirLow && !hasFallbackContact,
+        title: participantsTitle,
+        detail: participantsDetail
       },
       {
         ok: hasValidDates,
@@ -3199,10 +3220,18 @@ function showToast(message) {
 // ─── Scan Progress & Chat Switch Listener ─────────────────────────────────────
 
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender) => {
     if (msg?.type === 'SCAN_PROGRESS') {
       updateScanProgress(msg.payload);
     } else if (msg?.type === 'CHAT_CHANGED') {
+      if (sender?.tab?.id) {
+        if (currentTab?.id && sender.tab.id !== currentTab.id && !sender.tab.active) {
+          return;
+        }
+        if (sender.tab.active) {
+          currentTab = sender.tab;
+        }
+      }
       handleChatChanged(msg.payload);
     } else if (msg?.type === 'RUNTIME_ERROR') {
       recordStepError(`content:${msg.payload?.step || 'runtime'}`, msg.payload);
@@ -3210,28 +3239,119 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   });
 }
 
-function handleChatChanged({ chatName }) {
-  const currentView = document.querySelector('main > section:not(.hidden)');
-  if (currentView?.id === 'tab-settings') return;
-  // Never interrupt an active loading/reading/preparing step, but in passive "ready" state reset cleanly
-  if (currentView?.id === 'state-scanning' && currentScanPhase !== 'ready') return;
-
-  const cleanName = sanitizeChatName(chatName, 'Chat');
-  if (!cleanName || cleanName === 'Messenger chat' || cleanName === 'WhatsApp chat') return;
-
-  $('top-chat-title').textContent = cleanName;
-  $('top-avatar').textContent = getInitials(cleanName);
-  $('ready-title-text').textContent = `Scan "${cleanName}"`;
-
-  if (currentView?.id === 'state-scanning' && currentScanPhase === 'ready') {
-    currentScanPhase = 'idle';
-    setState(AppState.READY, { chatName: cleanName });
+function handleChatChanged(payload = {}) {
+  // Never interrupt an active loading/reading/verifying/preparing step
+  if (
+    currentScanPhase === 'loading' ||
+    currentScanPhase === 'reading' ||
+    currentScanPhase === 'verifying' ||
+    currentScanPhase === 'preparing'
+  ) {
     return;
   }
 
-  if (currentView?.id !== 'state-ready' && currentView?.id !== 'state-complete') {
-    setState(AppState.READY, { chatName: cleanName });
+  lastChatChangedAt = Date.now();
+
+  if (payload.platform) {
+    currentPlatform = payload.platform;
+    setPlatformTheme(currentPlatform, currentTab?.id);
+    const badge = $('top-platform-badge');
+    if (badge) {
+      badge.textContent = currentPlatform;
+      badge.classList.remove('hidden');
+      badge.classList.toggle('messenger', currentPlatform === 'Messenger');
+    }
   }
+
+  const currentView = document.querySelector?.('main > section:not(.hidden)');
+  const onSettingsTab = currentView?.id === 'tab-settings';
+
+  const resetNavToOverview = () => {
+    activeRailTab = 'overview';
+    const buttons = {
+      overview: $('nav-btn-overview'),
+      participants: $('nav-btn-participants'),
+      export: $('nav-btn-export'),
+      settings: $('nav-btn-settings')
+    };
+    for (const [key, btn] of Object.entries(buttons)) {
+      if (btn) {
+        btn.classList.toggle('active', key === (onSettingsTab ? 'settings' : 'overview'));
+        btn.setAttribute('aria-selected', key === (onSettingsTab ? 'settings' : 'overview') ? 'true' : 'false');
+      }
+    }
+  };
+
+  const closeOpenModals = () => {
+    pendingExportAction = null;
+    try { closeConfirmDirectionDialog(); } catch (_) { }
+    const popover = $('popover-backdrop');
+    if (popover?.classList?.contains('open')) {
+      popover.classList.remove('open');
+      try { releaseModalFocus(popover); } catch (_) { }
+    }
+  };
+
+  // Closed chat (returned to empty state / chat list)
+  if (payload.hasOpenChat === false) {
+    cachedMessages = null;
+    cachedStats = null;
+    currentScanPhase = 'idle';
+    currentChatKey = '';
+    closeOpenModals();
+    resetNavToOverview();
+    if ($('top-chat-title')) $('top-chat-title').textContent = 'No chat open';
+    if ($('top-avatar')) $('top-avatar').textContent = 'CF';
+    if ($('select-chat-desc')) {
+      $('select-chat-desc').textContent = `Click any chat on ${currentPlatform} to start analyzing and exporting.`;
+    }
+    if (onSettingsTab) {
+      lastNonSettingsState = AppState.SELECT_CHAT;
+    } else {
+      setState(AppState.SELECT_CHAT);
+    }
+    return;
+  }
+
+  const cleanName = sanitizeChatName(payload.chatName || '', '');
+  if (!cleanName || cleanName === 'Messenger chat' || cleanName === 'WhatsApp chat' || cleanName === 'Unknown Chat') {
+    return;
+  }
+
+  const sameCompletedScan = Boolean(
+    cachedMessages &&
+    cachedStats &&
+    sanitizeChatName(cachedStats.chatName, '') === cleanName &&
+    (cachedStats.platform || currentPlatform) === currentPlatform &&
+    (!payload.chatKey || !currentChatKey || payload.chatKey === currentChatKey)
+  );
+
+  currentChatKey = payload.chatKey || currentChatKey || '';
+  if ($('top-chat-title')) $('top-chat-title').textContent = cleanName;
+  if ($('top-avatar')) $('top-avatar').textContent = getInitials(cleanName);
+  if ($('ready-title-text')) $('ready-title-text').textContent = `Scan "${cleanName}"`;
+
+  // Redundant event for the already-displayed completed scan: do not wipe results
+  if (sameCompletedScan) return;
+
+  // Switched to a different person/group: immediately clear old scan state and show Ready
+  cachedMessages = null;
+  cachedStats = null;
+  currentScanPhase = 'idle';
+  closeOpenModals();
+  resetNavToOverview();
+
+  if (onSettingsTab) {
+    lastNonSettingsState = AppState.READY;
+    prefillMyNameUi(currentPlatform, payload.detectedMyName || '');
+    return;
+  }
+
+  setState(AppState.READY, {
+    chatName: cleanName,
+    platform: currentPlatform,
+    detectedMyName: payload.detectedMyName || ''
+  });
 }
 
 function updateScanProgress(payload = {}) {
@@ -3354,23 +3474,48 @@ function startChatObserver() {
     const currentView = document.querySelector('main > section:not(.hidden)');
     const stateId = currentView?.id;
 
-    if (stateId !== 'state-select-chat' && stateId !== 'state-not-supported') return;
+    if (stateId === 'state-select-chat' || stateId === 'state-not-supported') {
+      const tab = await findSupportedTab();
+      if (!tab) {
+        if (stateId !== 'state-not-supported') init();
+        return;
+      }
 
-    const tab = await findSupportedTab();
-    if (!tab) {
-      if (stateId !== 'state-not-supported') init();
+      currentTab = tab;
+      const plat = getPlatformFromUrl(tab.url);
+      setPlatformTheme(plat, tab.id);
+      const info = await getChatInfoFromPage(currentTab.id, plat);
+
+      if (info.hasOpenChat) {
+        init();
+      }
       return;
     }
 
-    currentTab = tab;
-    const plat = getPlatformFromUrl(tab.url);
-    setPlatformTheme(plat, tab.id);
-    const info = await getChatInfoFromPage(currentTab.id, plat);
-
-    if (info.hasOpenChat) {
-      init();
+    // Fallback check when idle on Ready or Complete (in case a mutation was missed)
+    if (
+      currentScanPhase === 'idle' &&
+      Date.now() - lastChatChangedAt > 1400 &&
+      (stateId === 'state-ready' || stateId === 'state-complete') &&
+      currentTab?.id
+    ) {
+      const info = await getChatInfoFromPage(currentTab.id, currentPlatform);
+      if (!info.hasOpenChat) {
+        handleChatChanged({ hasOpenChat: false, platform: currentPlatform });
+      } else if (
+        info.chatName &&
+        sanitizeChatName(info.chatName, '') !== sanitizeChatName($('top-chat-title')?.textContent || '', '')
+      ) {
+        handleChatChanged({
+          hasOpenChat: true,
+          chatName: info.chatName,
+          platform: currentPlatform,
+          detectedMyName: info.detectedMyName,
+          chatKey: info.chatKey
+        });
+      }
     }
-  }, 3000);
+  }, 1500);
 }
 
 // ─── Event Wiring ─────────────────────────────────────────────────────────────
@@ -4027,6 +4172,21 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
             return;
           }
           if (currentTab?.id === activeInfo.tabId && cachedMessages && cachedMessages.length > 0) {
+            const info = await getChatInfoFromPage(activeInfo.tabId, plat || currentPlatform);
+            if (!info.hasOpenChat) {
+              handleChatChanged({ hasOpenChat: false, platform: plat || currentPlatform });
+            } else if (
+              info.chatName &&
+              sanitizeChatName(info.chatName, '') !== sanitizeChatName(cachedStats?.chatName || '', '')
+            ) {
+              handleChatChanged({
+                hasOpenChat: true,
+                chatName: info.chatName,
+                platform: plat || currentPlatform,
+                detectedMyName: info.detectedMyName,
+                chatKey: info.chatKey
+              });
+            }
             return;
           }
           setPlatformTheme(plat, activeInfo.tabId);
@@ -4110,5 +4270,6 @@ export {
   renderSettingsChangelog,
   checkAndRenderWhatsNew,
   dismissWhatsNew,
-  verifyContentScriptVersion
+  verifyContentScriptVersion,
+  handleChatChanged
 };

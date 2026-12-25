@@ -11,7 +11,7 @@
  * true = "mine", false = "contact's", null = "no opinion".
  */
 
-import { sanitizeSenderName, isLocalizedYou, isBlockedUiName, validatePersonName } from './selectors.js';
+import { sanitizeSenderName, isLocalizedYou, isBlockedUiName, validatePersonName, isPhoneNumberLike } from './selectors.js';
 
 /**
  * Safely coerce any diagnostic or collection value into an Array.
@@ -500,6 +500,36 @@ export function finalizeSenders(messages, ctx = {}) {
     contactName = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Contact';
   }
 
+  const stripLeadingTilde = (raw) => {
+    if (!raw || typeof raw !== 'string') return raw;
+    return raw.replace(/^~\s*(?=\p{L})/u, '');
+  };
+
+  // For group chats, build best display name per authorJid (preferring non-phone names over phone numbers)
+  const jidBestName = new Map();
+  if (chatType === 'group') {
+    const jidCandidates = new Map();
+    for (const m of messages) {
+      if (m.type === 'system' || m.isMe || !m.authorJid) continue;
+      const cleaned = stripLeadingTilde(m.senderRaw);
+      const c = sanitizeSenderName(cleaned, { myName });
+      if (!c || c === myName || /^(?:contact|unknown)$/i.test(c)) continue;
+      if (!jidCandidates.has(m.authorJid)) jidCandidates.set(m.authorJid, new Map());
+      const freq = jidCandidates.get(m.authorJid);
+      freq.set(c, (freq.get(c) || 0) + 1);
+    }
+    for (const [jid, freqMap] of jidCandidates.entries()) {
+      const entries = [...freqMap.entries()];
+      const nonPhone = entries.filter(([n]) => !isPhoneNumberLike(n)).sort((a, b) => b[1] - a[1]);
+      if (nonPhone.length > 0) {
+        jidBestName.set(jid, nonPhone[0][0]);
+      } else {
+        const anyBest = entries.sort((a, b) => b[1] - a[1]);
+        if (anyBest.length > 0) jidBestName.set(jid, anyBest[0][0]);
+      }
+    }
+  }
+
   const canon = new Map();
   let changed = 0;
   for (const m of messages) {
@@ -511,7 +541,9 @@ export function finalizeSenders(messages, ctx = {}) {
     } else if (chatType === 'one-to-one') {
       name = contactName;
     } else {
-      const c = sanitizeSenderName(m.senderRaw, { myName });
+      const jidName = m.authorJid ? jidBestName.get(m.authorJid) : null;
+      const cleanedRaw = stripLeadingTilde(m.senderRaw);
+      const c = jidName || sanitizeSenderName(cleanedRaw, { myName });
       name = c && c !== myName ? c : 'Contact';
       const key = name.toLowerCase().replace(/\s+/g, ' ');
       if (!canon.has(key)) canon.set(key, name);

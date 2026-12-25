@@ -20,6 +20,7 @@ import {
   sanitizeSenderName,
   isTimeOrDateString,
   isBlockedUiName,
+  isPhoneNumberLike,
   validatePersonName,
   cleanReactionsList
 } from './selectors.js';
@@ -248,6 +249,17 @@ function mergeRowMetadata(mItem, sItem) {
     mItem.timestamp = sItem.timestamp;
     mItem.timestampApproximate = sItem.timestampApproximate;
   }
+  if (!mItem.authorJid && sItem.authorJid) {
+    mItem.authorJid = sItem.authorJid;
+  }
+  if (!mItem.senderRaw && sItem.senderRaw) {
+    mItem.senderRaw = sItem.senderRaw;
+  } else if (mItem.senderRaw && sItem.senderRaw && isPhoneNumberLike(mItem.senderRaw) && !isPhoneNumberLike(sItem.senderRaw)) {
+    mItem.senderRaw = sItem.senderRaw;
+  }
+  if (!mItem.replyTo && sItem.replyTo) {
+    mItem.replyTo = sItem.replyTo;
+  }
 }
 
 /**
@@ -359,6 +371,7 @@ export function mergeSnapshot(masterList, snapshot) {
   let matchedCount = 0;
   let lastMatchedSnapIdx = -1;
   let searchFromMasterIdx = tailStart;
+  const matchedSnapToMaster = new Map();
 
   for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
     const sItem = snapshot[sIdx];
@@ -387,13 +400,52 @@ export function mergeSnapshot(masterList, snapshot) {
       mergeRowMetadata(masterList[foundMIdx], sItem);
       matchedCount++;
       lastMatchedSnapIdx = sIdx;
+      matchedSnapToMaster.set(sIdx, foundMIdx);
       searchFromMasterIdx = Math.max(searchFromMasterIdx, foundMIdx + 1);
     }
   }
 
   if (matchedCount > 0) {
+    let insertedInterior = 0;
+    const allDomIds = new Set();
+    for (let i = 0; i < masterList.length; i++) {
+      if (masterList[i]?.domId) allDomIds.add(masterList[i].domId);
+    }
+
+    // Recover interior lazy-rendered rows that have a brand-new domId
+    for (let sIdx = 0; sIdx < lastMatchedSnapIdx; sIdx++) {
+      if (matchedSnapToMaster.has(sIdx)) continue;
+      const sItem = snapshot[sIdx];
+      if (!sItem?.domId || allDomIds.has(sItem.domId)) continue;
+
+      let insertAt = -1;
+      for (let p = sIdx - 1; p >= 0; p--) {
+        if (matchedSnapToMaster.has(p)) {
+          insertAt = matchedSnapToMaster.get(p) + 1;
+          break;
+        }
+      }
+      if (insertAt === -1) {
+        for (let n = sIdx + 1; n <= lastMatchedSnapIdx; n++) {
+          if (matchedSnapToMaster.has(n)) {
+            insertAt = matchedSnapToMaster.get(n);
+            break;
+          }
+        }
+      }
+      if (insertAt >= 0) {
+        masterList.splice(insertAt, 0, sItem);
+        allDomIds.add(sItem.domId);
+        insertedInterior++;
+        for (const [k, v] of matchedSnapToMaster.entries()) {
+          if (v >= insertAt) matchedSnapToMaster.set(k, v + 1);
+        }
+        matchedSnapToMaster.set(sIdx, insertAt);
+      }
+    }
+
     const remaining = snapshot.slice(lastMatchedSnapIdx + 1);
-    const appended = appendDeduplicated(masterList, remaining);
+    const appended = insertedInterior + appendDeduplicated(masterList, remaining);
     return { overlap: matchedCount, appended };
   }
 
@@ -896,6 +948,14 @@ export class ScanSession extends ScanController {
     await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
     this._check();
 
+    // Re-anchor to true top if older messages were prepended while settling
+    if (container.scrollTop > 20) {
+      container.scrollTop = 0;
+      container.dispatchEvent(new Event('scroll', { bubbles: true }));
+      await waitForDomQuiet(container, DOM_QUIET_MS, DOM_MAX_WAIT_MS, this);
+      this._check();
+    }
+
     mergeSnapshot(masterList, adapter.extractMessages(this.doc));
     this.emit(progressPayload());
 
@@ -1003,7 +1063,10 @@ export class ScanSession extends ScanController {
       let dirWarn = directionLowLive;
       let resolvedChatType = this.chatType;
       try {
-        if (!isWhatsApp && !adapter.detectChatType) {
+        if (isWhatsApp && masterList.some(m => typeof m.domId === 'string' && m.domId.includes('@g.us'))) {
+          resolvedChatType = 'group';
+          this.chatType = 'group';
+        } else if (!isWhatsApp && !adapter.detectChatType) {
           const namesMap = new Map();
           for (const m of masterList) {
             if (m.type === 'system' || m.isMe) continue;
@@ -1043,7 +1106,7 @@ export class ScanSession extends ScanController {
     const scrollable = container.scrollHeight > container.clientHeight + 20;
     let verificationResult = { differencesCount: 0, recoveredCount: 0, details: [], durationMs: 0, ran: false };
     const shouldVerifyPass2 = !userStopped && scrollable && (
-      thoroughRequested || (!isWhatsApp && smartCheck.needed)
+      thoroughRequested || smartCheck.needed
     );
     if (shouldVerifyPass2) {
       verificationResult = await this._runVerificationPass(container, adapter, masterList, phaseSignal);
@@ -1285,9 +1348,12 @@ export class ScanSession extends ScanController {
     const startDate = validDates[0] ? validDates[0].toISOString() : null;
     const endDate = validDates[validDates.length - 1] ? validDates[validDates.length - 1].toISOString() : null;
 
-    // Chat type: Messenger has no header hint, so infer groups from distinct names
+    // Chat type: WhatsApp @g.us ground truth; Messenger infers groups from distinct names
     let chatType = this.chatType;
-    if (adapter.name !== 'WhatsApp' && !adapter.detectChatType) {
+    if (isWhatsApp && masterList.some(m => typeof m.domId === 'string' && m.domId.includes('@g.us'))) {
+      chatType = 'group';
+      this.chatType = 'group';
+    } else if (adapter.name !== 'WhatsApp' && !adapter.detectChatType) {
       const names = new Map();
       for (const m of masterList) {
         if (m.type === 'system' || m.isMe) continue;
