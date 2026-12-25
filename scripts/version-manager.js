@@ -357,6 +357,12 @@ export function validateRepoVersions({ rootDir = DEFAULT_ROOT, fileOverrides = n
     } else if (badgeMatch[1] !== version) {
       errors.push(`README.md badge version "${badgeMatch[1]}" does not match manifest.json version "${version}"`);
     }
+    const dlMatches = readmeRaw.matchAll(/\/releases\/download\/v([0-9]+(?:\.[0-9]+){1,3})\/chatflow-v([0-9]+(?:\.[0-9]+){1,3})\.zip/gi);
+    for (const dlMatch of dlMatches) {
+      if (dlMatch[1] !== version || dlMatch[2] !== version) {
+        errors.push(`README.md direct download link version "v${dlMatch[1]}/chatflow-v${dlMatch[2]}.zip" does not match manifest.json version "${version}"`);
+      }
+    }
   }
 
   const changelogRaw = readText('CHANGELOG.md');
@@ -432,10 +438,27 @@ export function bumpRelease({ rootDir = DEFAULT_ROOT, kind = 'patch', dateStr = 
   const readmePath = path.join(rootDir, 'README.md');
   if (fs.existsSync(readmePath)) {
     const readme = fs.readFileSync(readmePath, 'utf8');
-    const updatedReadme = readme.replace(
-      /(img\.shields\.io\/badge\/version-)([0-9]+(?:\.[0-9]+){1,3})(-)/i,
-      `$1${nextVersion}$3`
-    );
+    const updatedReadme = readme
+      .replace(
+        /(img\.shields\.io\/badge\/version-)([0-9]+(?:\.[0-9]+){1,3})(-)/i,
+        `$1${nextVersion}$3`
+      )
+      .replace(
+        /(Download ChatFlow v)([0-9]+(?:\.[0-9]+){1,3})/gi,
+        `$1${nextVersion}`
+      )
+      .replace(
+        /(Download_ChatFlow-v)([0-9]+(?:\.[0-9]+){1,3})(_ZIP)/gi,
+        `$1${nextVersion}$3`
+      )
+      .replace(
+        /(\/releases\/download\/v)([0-9]+(?:\.[0-9]+){1,3})(\/chatflow-v)([0-9]+(?:\.[0-9]+){1,3})(\.zip)/gi,
+        `$1${nextVersion}$3${nextVersion}$5`
+      )
+      .replace(
+        /(chatflow-v)([0-9]+(?:\.[0-9]+){1,3})(\.zip)/gi,
+        `$1${nextVersion}$3`
+      );
     if (updatedReadme !== readme) {
       fs.writeFileSync(readmePath, updatedReadme, 'utf8');
     }

@@ -1,17 +1,43 @@
 // AUTO-GENERATED from manifest.json and CHANGELOG.md by scripts/version-manager.js
 // Do not edit version numbers here by hand; update manifest.json or run npm run version:sync.
 
-export const APP_VERSION = "2.7.0";
-export const APP_VERSION_TAG = "v2.7.0";
-export const APP_DISPLAY_VERSION = "ChatFlow v2.7.0";
+export const APP_VERSION = "2.7.1";
+export const APP_VERSION_TAG = "v2.7.1";
+export const APP_DISPLAY_VERSION = "ChatFlow v2.7.1";
 export const RELEASE_DATE = "2026-12-25";
 export const RELEASE_HIGHLIGHTS = Object.freeze([
-  "Higher WhatsApp group scanning accuracy: Fixed scroll-container selection, @g.us group detection, modern .quoted-mention reply isolation, inline emoji <img alt> preservation, unsaved phone/authorJid correlation, and date separator + bubble time fallback.",
-  "Instant chat switching: Added resilient multi-trigger observers (including #main parent remount detection, attribute watching, click/keyboard intent triggers, and a safety watchdog) so ChatFlow immediately clears old scans and updates to the newly opened chat.",
-  "Per-tab isolated side panels: Removed the global default side panel so ChatFlow opens only on the tab where you launch it, with fully isolated per-tab session storage (tab_<id>_*), message filtering, and automatic cleanup on tab close.",
-  "Security, structured exports & full i18n/RTL: Minimal MV3 permissions, CSP-compliant PDF printing (sidepanel/print.js), Markdown (.md) and JSON (.json) exports, participant filters, persisted export prefs, and 100% key parity across 11 locales."
+  "Reliable background-tab scanning: Switch to other browser tabs while ChatFlow is scanning without throttled timers, stalled scroll loops, collapsed geometry, or lost results when returning.",
+  "Higher WhatsApp 2026 scan accuracy: Eliminated false date-order violations from undated leading documents, fixed modern video SVG icon text leaks, extracted real document filenames, recognized business contact cards, and tightened downward scroll coverage.",
+  "One-click direct download: Added a highlighted direct download button at the top of README.md kept automatically in sync by scripts/version-manager.js."
 ]);
 export const CHANGELOG_SUMMARY = Object.freeze([
+  {
+    "version": "2.7.1",
+    "date": "2026-12-25",
+    "title": "",
+    "highlights": [
+      "Reliable background-tab scanning: Switch to other browser tabs while ChatFlow is scanning without throttled timers, stalled scroll loops, collapsed geometry, or lost results when returning.",
+      "Higher WhatsApp 2026 scan accuracy: Eliminated false date-order violations from undated leading documents, fixed modern video SVG icon text leaks, extracted real document filenames, recognized business contact cards, and tightened downward scroll coverage.",
+      "One-click direct download: Added a highlighted direct download button at the top of README.md kept automatically in sync by scripts/version-manager.js."
+    ],
+    "sections": [
+      {
+        "heading": "Added",
+        "items": [
+          "Background-Tab Keepalive & Re-Attachment: Added MV3 service-worker chatflow-scan-keepalive port (handleKeepAlivePort in background/service-worker.js) for unthrottled background timers, direct content-script SCAN_COMPLETE persistence + GET_LAST_RESULT recovery (content/content-script.js), and automatic sidepanel re-attachment (reattachToActiveSession, SCAN_FINISHED, onActivated) in sidepanel/sidepanel.js.",
+          "README Direct One-Click Download & Auto-Sync: Added a highlighted [!TIP] direct ZIP download block at the top of README.md and extended scripts/version-manager.js (bumpRelease and validateRepoVersions) to keep release download URLs and badges synchronized with manifest.json."
+        ]
+      },
+      {
+        "heading": "Fixed",
+        "items": [
+          "WhatsApp Undated Document Date Poisoning: Stopped undated leading document/media rows from inheriting today's date (new Date()), eliminating cascading dateOrderViolations and unnecessary Pass 2 retries.",
+          "WhatsApp Modern Media & Cards: Ignored SVG <title> nodes (wds-ic-pip-*, ic-play-arrow-*) during text extraction, added video container/icon detection, extracted real filenames via extractDocumentFilename(), detected business contact cards (View business), tightened WhatsApp downward step ratio (WHATSAPP_DOWNWARD_STEP_RATIO = 0.45), broadened date-separator discovery, and checked inner bubble background colors.",
+          "Background-Tab Scroll, Hydration & Geometry: Added background-aware BACKGROUND_STALL_MS / BACKGROUND_DOM_QUIET_MS / hydration guards in content/scanner.js, synthetic WheelEvent scroll nudges and cached _lastValidPaneRect in content/adapters/whatsapp.js and content/adapters/messenger.js, and ESLint WheelEvent global declaration in eslint.config.js."
+        ]
+      }
+    ]
+  },
   {
     "version": "2.7.0",
     "date": "2026-12-25",
@@ -397,73 +423,6 @@ export const CHANGELOG_SUMMARY = Object.freeze([
           "Localized prompt matching in English (*\"Click here to get older messages from your phone\"*) and Bengali (*\"আপনার ফোন থেকে পুরানো মেসেজ পেতে এখানে ক্লিক করুন\"* / *\"পুরোনো মেসেজ\"*), plus international variants.",
           "Throttled prompt auto-retrying: maximum 3 clicks per stall with 2.5-second cooldown delays.",
           "Messenger infinite scroll remains entirely click-free."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "2.0.0",
-    "date": "",
-    "title": "Upgrade to ChatFlow (Multi-Platform WhatsApp & Messenger Support)",
-    "highlights": [
-      "Product Name: Transformed from WhatsAppAnalysis to ChatFlow.",
-      "Tagline: *\"Chat to document\"*.",
-      "Short Description: *\"Scan WhatsApp and Messenger chats and export them as Word or text files.\"*",
-      "Export Filename Standard: <Platform> Chat - <ContactName> - <YYYY-MM-DD>.docx and <Platform> Chat - <ContactName> - <YYYY-MM-DD>.txt (with strict file system character sanitization)."
-    ],
-    "sections": [
-      {
-        "heading": "1. Rename & Rebranding",
-        "items": [
-          "Product Name: Transformed from WhatsAppAnalysis to ChatFlow.",
-          "Tagline: *\"Chat to document\"*.",
-          "Short Description: *\"Scan WhatsApp and Messenger chats and export them as Word or text files.\"*",
-          "Export Filename Standard: <Platform> Chat - <ContactName> - <YYYY-MM-DD>.docx and <Platform> Chat - <ContactName> - <YYYY-MM-DD>.txt (with strict file system character sanitization).",
-          "New Flat Logo: Redesigned flat solid green (#2DB87A) rounded icon with overlapping speech bubbles flowing into a folded document corner with transcript lines. Exported as logo.svg, logo-wordmark.svg, logo-monochrome.svg, and multi-resolution PNGs (16, 32, 48, 128 px)."
-        ]
-      },
-      {
-        "heading": "2. Platform Adapter Architecture",
-        "items": [
-          "Created content/adapters/base.js defining the BaseAdapter interface:",
-          "detect(), getChatName(), getScrollContainer(), scrollToLoadOlder(), extractMessages(), healthCheck().",
-          "Standardized the normalized message contract:",
-          "Migrated WhatsApp Web DOM logic into content/adapters/whatsapp.js.",
-          "Implemented content/adapters/messenger.js targeting www.messenger.com/* and www.facebook.com/messages/*:",
-          "Stable semantic hooks relying on ARIA attributes (role=\"main\", role=\"grid\", role=\"row\"), tag hierarchy, and data attributes rather than obfuscated classes.",
-          "Time separator parsing with chronological propagation (timestampApproximate: true).",
-          "Contact name extraction ignoring presence status (*\"Active now\"*, *\"Active 5m ago\"*, etc.).",
-          "Group chat author detection and fallback to \"Me\" / \"Contact\" / \"System\" / \"Unknown\".",
-          "Implemented content/adapters/index.js factory selecting active adapter dynamically based on tab URL.",
-          "Authored ADAPTERS.md with a template adapter and step-by-step instructions for adding Telegram, Instagram, and Discord."
-        ]
-      },
-      {
-        "heading": "3. WhatsApp Bug Fixes & Automation",
-        "items": [
-          "Phone-Sync Auto-Trigger: Scanner now auto-detects and triggers the *\"Click here to get older messages from your phone\"* banner, waits up to 6.5s per batch for phone sync delivery, and resets the stability counter to ensure full conversation capture to the true beginning.",
-          "Presence Text Exclusion: Contact name parsing strictly filters out presence/status indicators (*\"last seen...\"*, *\"online\"*, *\"typing...\"*).",
-          "No Blank Senders: System messages normalized to 'System'; empty sender strings sanitized."
-        ]
-      },
-      {
-        "heading": "4. Side Panel UI (Flat Dark Dashboard in Green Theme)",
-        "items": [
-          "Clean, human-made aesthetic matching the reference dashboard in a green palette:",
-          "Page: #1B1D2A, Rail: #161824, Cards: #262839, Raised tiles: #2F3247, Active Nav: #34384F.",
-          "Primary Green: #2DB87A (#27A56D hover), Deep Green Highlight Card: #1F6F4F, Gold Chart: #F2C94C.",
-          "Top bar displays contact avatar with initials, clean chat title, and a dynamic Platform Badge (WhatsApp or Messenger).",
-          "Dual launch buttons for unsupported tabs (*\"Open WhatsApp Web\"* and *\"Open Messenger\"*).",
-          "Theme switcher in Settings (Dark mode default, optional Light mode persisted in chrome.storage.local).",
-          "Understated privacy notice: *\"Nothing leaves your device. All transcripts and documents are processed locally.\"*",
-          "Persistent bottom credit: *\"Made by S.I.Mihan\"*."
-        ]
-      },
-      {
-        "heading": "5. Document Exporters",
-        "items": [
-          "Word (.docx) and Text (.txt) exporters updated with ChatFlow branding, platform tags, date headings, bold senders, quoted replies, approximate timestamp markers (~), and footer page numbers (Page X of Y).",
-          "Chunked generation engine supporting 50,000+ messages without freezing the side panel UI."
         ]
       }
     ]

@@ -1,9 +1,16 @@
 # ChatFlow Chat to Document
 
-![Version](https://img.shields.io/badge/version-2.7.0-2DB87A?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.7.1-2DB87A?style=flat-square)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-2DB87A?style=flat-square)
 ![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Local-1F6F4F?style=flat-square)
 ![Platforms](https://img.shields.io/badge/Platforms-WhatsApp%20Web%20%7C%20Messenger-3B82F6?style=flat-square)
+
+> [!TIP]
+> **Direct One-Click Download (Chrome / Edge / Brave)**
+>
+> [![Download ChatFlow v2.7.1](https://img.shields.io/badge/Download_ChatFlow-v2.7.1_ZIP-2DB87A?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/SharifulMihan/ChatFlow/releases/download/v2.7.1/chatflow-v2.7.1.zip)
+>
+> Click the button above or **[download `chatflow-v2.7.1.zip` directly](https://github.com/SharifulMihan/ChatFlow/releases/download/v2.7.1/chatflow-v2.7.1.zip)** to start downloading immediately, then unzip and load it via `chrome://extensions` ([Installation steps](#installation-chrome--edge--brave) · [All Releases](https://github.com/SharifulMihan/ChatFlow/releases)).
 
 > **Scan WhatsApp Web and Facebook Messenger conversations directly in Chrome and export them as formatted Microsoft Word (`.docx`), PDF, or Plain Text (`.txt`) documents — 100% offline and client-side.**
 
@@ -98,11 +105,9 @@ Every `.docx` export includes a styled summary cover page and clean, color-coded
 
 Because ChatFlow runs completely locally as an unpacked Manifest V3 extension, installation takes less than a minute:
 
-1. **Download or clone this repository**:
-   ```bash
-   git clone https://github.com/SharifulMihan/ChatFlow.git
-   ```
-   *(Or click **Code → Download ZIP** on GitHub and extract the folder to a permanent location on your computer.)*
+1. **Download the latest release ZIP** (fastest, one click):
+   - **[Direct download `chatflow-v2.7.1.zip`](https://github.com/SharifulMihan/ChatFlow/releases/download/v2.7.1/chatflow-v2.7.1.zip)** and extract the folder to a permanent location on your computer.
+   - *(Alternative: clone the repository with `git clone https://github.com/SharifulMihan/ChatFlow.git`, or browse [all releases](https://github.com/SharifulMihan/ChatFlow/releases).)*
 
 2. **Open the Extensions page** in Google Chrome (or Edge / Brave):
    ```text

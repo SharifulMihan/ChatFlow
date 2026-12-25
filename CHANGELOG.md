@@ -5,6 +5,24 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-25
+
+### Highlights
+
+
+- **Reliable background-tab scanning**: Switch to other browser tabs while ChatFlow is scanning without throttled timers, stalled scroll loops, collapsed geometry, or lost results when returning.
+- **Higher WhatsApp 2026 scan accuracy**: Eliminated false date-order violations from undated leading documents, fixed modern video SVG icon text leaks, extracted real document filenames, recognized business contact cards, and tightened downward scroll coverage.
+- **One-click direct download**: Added a highlighted direct download button at the top of `README.md` kept automatically in sync by `scripts/version-manager.js`.
+
+### Added
+- **Background-Tab Keepalive & Re-Attachment**: Added MV3 service-worker `chatflow-scan-keepalive` port (`handleKeepAlivePort` in `background/service-worker.js`) for unthrottled background timers, direct content-script `SCAN_COMPLETE` persistence + `GET_LAST_RESULT` recovery (`content/content-script.js`), and automatic sidepanel re-attachment (`reattachToActiveSession`, `SCAN_FINISHED`, `onActivated`) in `sidepanel/sidepanel.js`.
+- **README Direct One-Click Download & Auto-Sync**: Added a highlighted `[!TIP]` direct ZIP download block at the top of `README.md` and extended `scripts/version-manager.js` (`bumpRelease` and `validateRepoVersions`) to keep release download URLs and badges synchronized with `manifest.json`.
+
+### Fixed
+- **WhatsApp Undated Document Date Poisoning**: Stopped undated leading document/media rows from inheriting today's date (`new Date()`), eliminating cascading `dateOrderViolations` and unnecessary Pass 2 retries.
+- **WhatsApp Modern Media & Cards**: Ignored SVG `<title>` nodes (`wds-ic-pip-*`, `ic-play-arrow-*`) during text extraction, added video container/icon detection, extracted real filenames via `extractDocumentFilename()`, detected business contact cards (`View business`), tightened WhatsApp downward step ratio (`WHATSAPP_DOWNWARD_STEP_RATIO = 0.45`), broadened date-separator discovery, and checked inner bubble background colors.
+- **Background-Tab Scroll, Hydration & Geometry**: Added background-aware `BACKGROUND_STALL_MS` / `BACKGROUND_DOM_QUIET_MS` / hydration guards in `content/scanner.js`, synthetic `WheelEvent` scroll nudges and cached `_lastValidPaneRect` in `content/adapters/whatsapp.js` and `content/adapters/messenger.js`, and ESLint `WheelEvent` global declaration in `eslint.config.js`.
+
 ## [2.7.0] - 2026-12-25
 
 ### Highlights
