@@ -1,4 +1,4 @@
-# ChatFlow — Chat to Document
+# ChatFlow Chat to Document
 
 ![Version](https://img.shields.io/badge/version-2.5.0-2DB87A?style=flat-square)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-2DB87A?style=flat-square)
