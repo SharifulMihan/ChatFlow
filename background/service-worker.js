@@ -5,9 +5,11 @@
  * Completely local — zero external network calls.
  */
 
-import { buildTranscript, buildStats, normalizeExportOptions } from '../lib/transcript.js';
+import { buildStats } from '../lib/transcript.js';
 import { isBlockedUiName } from '../content/selectors.js';
 import { getExtensionVersion } from '../src/version.js';
+
+const MAX_SESSION_CACHE_BYTES = 8.5 * 1024 * 1024;
 
 export const OBSOLETE_STORAGE_KEYS = [
   'chatflow_legacy_options',
@@ -53,7 +55,13 @@ function storageLocalGet(keys) {
   }
   return new Promise((resolve) => {
     try {
-      const maybePromise = chrome.storage.local.get(keys, (res) => resolve(res || {}));
+      const maybePromise = chrome.storage.local.get(keys, (res) => {
+        if (chrome.runtime?.lastError) {
+          resolve({});
+          return;
+        }
+        resolve(res || {});
+      });
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then((res) => resolve(res || {})).catch(() => resolve({}));
       }
@@ -70,7 +78,13 @@ function storageLocalSet(patch) {
   }
   return new Promise((resolve, reject) => {
     try {
-      const maybePromise = chrome.storage.local.set(patch, () => resolve());
+      const maybePromise = chrome.storage.local.set(patch, () => {
+        if (chrome.runtime?.lastError) {
+          reject(new Error(chrome.runtime.lastError.message || 'Storage set failed'));
+          return;
+        }
+        resolve();
+      });
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then(resolve).catch(reject);
       }
@@ -88,7 +102,10 @@ function storageLocalRemove(keys) {
   }
   return new Promise((resolve) => {
     try {
-      const maybePromise = chrome.storage.local.remove(list, () => resolve());
+      const maybePromise = chrome.storage.local.remove(list, () => {
+        void chrome.runtime?.lastError;
+        resolve();
+      });
       if (maybePromise && typeof maybePromise.then === 'function') {
         maybePromise.then(resolve).catch(() => resolve());
       }
@@ -215,8 +232,7 @@ async function syncToolbarIcon(tabId) {
   if (!tabId || typeof chrome === 'undefined' || !chrome.tabs) return;
   try {
     const tab = await chrome.tabs.get(tabId);
-    if (!tab?.url) return;
-    const url = tab.url.toLowerCase();
+    const url = (tab?.url || '').toLowerCase();
 
     let folder = 'icons/neutral';
     if (url.includes('web.whatsapp.com')) {
@@ -226,11 +242,12 @@ async function syncToolbarIcon(tabId) {
     }
 
     chrome.action?.setIcon?.({
+      tabId,
       path: {
-        16: `${folder}/icon16.png`,
-        32: `${folder}/icon32.png`,
-        48: `${folder}/icon48.png`,
-        128: `${folder}/icon128.png`
+        16: `/${folder}/icon16.png`,
+        32: `/${folder}/icon32.png`,
+        48: `/${folder}/icon48.png`,
+        128: `/${folder}/icon128.png`
       }
     }).catch(() => {});
   } catch (_) {}
@@ -253,7 +270,9 @@ if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg?.type) {
       case 'SCAN_PROGRESS':
-        chrome.runtime.sendMessage({ type: 'SCAN_PROGRESS', payload: msg.payload }).catch(() => {});
+      case 'CHAT_CHANGED':
+        // Direct runtime messages from content scripts already reach the open side panel.
+        sendResponse({ ok: true });
         break;
 
       case 'SCAN_COMPLETE':
@@ -282,6 +301,29 @@ if (IS_SERVICE_WORKER_CONTEXT && chrome.runtime?.onMessage) {
   });
 }
 
+function compactMessageForSession(m) {
+  return {
+    id: m.id,
+    domId: m.domId ?? null,
+    timestamp: m.timestamp ? (m.timestamp instanceof Date ? m.timestamp.toISOString() : m.timestamp) : null,
+    timestampApproximate: Boolean(m.timestampApproximate),
+    sender: m.sender,
+    senderRaw: m.senderRaw,
+    text: m.text,
+    type: m.type,
+    ...(m.mediaDescription ? { mediaDescription: m.mediaDescription } : {}),
+    ...(m.duration ? { duration: m.duration } : {}),
+    ...(m.forwarded ? { forwarded: true } : {}),
+    ...(m.incomplete ? { incomplete: true } : {}),
+    replyTo: m.replyTo ?? null,
+    isOutgoing: Boolean(m.isOutgoing),
+    isMe: Boolean(m.isMe),
+    ...(m.side ? { side: m.side } : {}),
+    ...(m.isEdited ? { isEdited: true } : {}),
+    reactions: Array.isArray(m.reactions) ? m.reactions : []
+  };
+}
+
 export async function handleScanComplete(payload = {}, sendResponse = () => {}) {
   const stepErrors = [];
   const record = (step, err) => {
@@ -301,10 +343,7 @@ export async function handleScanComplete(payload = {}, sendResponse = () => {}) 
       isPartial = false,
       oldestTimestamp = null,
       integrity = null,
-      chatType = null,
-      options: rawOptions = undefined,
-      myName = '',
-      detectedMyName = ''
+      chatType = null
     } = safePayload;
 
     if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
@@ -345,35 +384,47 @@ export async function handleScanComplete(payload = {}, sendResponse = () => {}) 
       };
     }
 
-    const transcriptOptions = normalizeExportOptions(rawOptions, {
-      chatName: chatName || stats.chatName || '',
-      platform,
-      myName,
-      detectedMyName
-    });
-
-    let transcript = '';
-    try {
-      transcript = buildTranscript(messages, {}, transcriptOptions);
-    } catch (err) {
-      record('service_worker_build_transcript', err);
-    }
-
+    let sessionCached = false;
+    let sessionCacheSkippedReason = null;
     try {
       if (typeof chrome !== 'undefined' && chrome.storage?.session?.set) {
-        await chrome.storage.session.set({
-          messages: JSON.stringify(messages),
-          transcript,
-          chatName,
-          platform,
-          stats: JSON.stringify(stats)
-        });
+        const compactedJson = JSON.stringify(messages.map(compactMessageForSession));
+        const statsJson = JSON.stringify(stats);
+        const estimatedBytes = compactedJson.length + statsJson.length + String(chatName || '').length + String(platform || '').length + 256;
+
+        if (estimatedBytes > MAX_SESSION_CACHE_BYTES) {
+          sessionCached = false;
+          sessionCacheSkippedReason = 'payload_exceeds_session_quota';
+          if (chrome.storage.session.clear) {
+            await chrome.storage.session.clear().catch(() => {});
+          }
+        } else {
+          await chrome.storage.session.set({
+            messages: compactedJson,
+            chatName,
+            platform,
+            stats: statsJson
+          });
+          sessionCached = true;
+        }
       }
     } catch (err) {
-      record('service_worker_storage_save', err);
+      const errMsg = err?.message || String(err);
+      if (/quota/i.test(errMsg)) {
+        sessionCached = false;
+        sessionCacheSkippedReason = 'payload_exceeds_session_quota';
+      } else {
+        record('service_worker_storage_save', err);
+      }
     }
 
-    const res = { ok: true, stats, transcriptLength: transcript.length, stepErrors };
+    const res = {
+      ok: true,
+      stats,
+      sessionCached,
+      ...(sessionCacheSkippedReason ? { sessionCacheSkippedReason } : {}),
+      stepErrors
+    };
     sendResponse(res);
     return res;
   } catch (err) {

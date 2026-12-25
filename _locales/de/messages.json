@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Tab neu laden"
+  },
+  "btnClearData": {
+    "message": "Daten löschen"
+  },
+  "topActiveChat": {
+    "message": "Aktiver Chat"
+  },
+  "btnRefresh": {
+    "message": "Aktualisieren"
+  },
+  "badgeNew": {
+    "message": "Neu"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp oder Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Öffne WhatsApp Web oder Facebook Messenger und wähle eine Unterhaltung zum Scannen aus."
+  },
+  "btnOpenWa": {
+    "message": "WhatsApp Web öffnen"
+  },
+  "btnOpenMsgr": {
+    "message": "Messenger öffnen"
+  },
+  "selectChatTitle": {
+    "message": "Unterhaltung auswählen"
+  },
+  "selectChatDesc": {
+    "message": "Klicke auf einen beliebigen Chat in WhatsApp Web oder Messenger, um zu starten."
+  },
+  "readyDesc": {
+    "message": "Klicke unten, um alle Nachrichten von Anfang bis zur neuesten zu lesen."
+  },
+  "yourNameExport": {
+    "message": "Ihr Name in diesem Export"
+  },
+  "errorTitle": {
+    "message": "Scan-Hinweis"
+  },
+  "btnTryAgain": {
+    "message": "Erneut versuchen"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Fehlerdetails kopieren"
+  },
+  "incompleteTitle": {
+    "message": "Scan ist möglicherweise unvollständig"
+  },
+  "coverageAudit": {
+    "message": "Abdeckungsprüfung"
+  },
+  "auditCandidates": {
+    "message": "Kandidaten"
+  },
+  "auditExported": {
+    "message": "Exportiert"
+  },
+  "auditNonMsg": {
+    "message": "Tr / Sys / Rauschen"
+  },
+  "auditUnrecognized": {
+    "message": "Nicht erkannt"
+  },
+  "auditScrollGaps": {
+    "message": "Scroll-Lücken"
+  },
+  "auditVerifyDiffs": {
+    "message": "Prüf-Differenzen"
+  },
+  "auditVerification": {
+    "message": "Überprüfung"
+  },
+  "auditPassTimings": {
+    "message": "Durchlaufzeiten"
+  },
+  "btnVerifyNow": {
+    "message": "Jetzt prüfen"
+  },
+  "btnCopyDebugReport": {
+    "message": "Debug-Bericht kopieren"
+  },
+  "includeSampleText": {
+    "message": "Beispieltext einschließen"
+  },
+  "partialBannerTitle": {
+    "message": "Nur geladene Nachrichten gescannt. Ältere wurden nicht geladen."
+  },
+  "btnRescanAll": {
+    "message": "Alles neu scannen"
+  },
+  "senderImbalanceTitle": {
+    "message": "Absender-Ungleichgewicht"
+  },
+  "checksWarningTitle": {
+    "message": "Einige Prüfungen konnten nicht laufen"
+  },
+  "activeSenders": {
+    "message": "Aktive Absender"
+  },
+  "activityBreakdown": {
+    "message": "Aktivitätsübersicht"
+  },
+  "colPeriod": {
+    "message": "Zeitraum"
+  },
+  "colMessages": {
+    "message": "Nachrichten"
+  },
+  "colShare": {
+    "message": "Anteil"
+  },
+  "colChange": {
+    "message": "Änderung"
+  },
+  "messagesByWeekday": {
+    "message": "Nachrichten nach Wochentag"
+  },
+  "segAll": {
+    "message": "Alle Nachrichten"
+  },
+  "segFilter": {
+    "message": "Datumsfilter"
+  },
+  "startDate": {
+    "message": "Startdatum"
+  },
+  "endDate": {
+    "message": "Enddatum"
+  },
+  "optAutoLocale": {
+    "message": "Auto (Sprache)"
+  },
+  "optTime12h": {
+    "message": "12 Stunden"
+  },
+  "optTime24h": {
+    "message": "24 Stunden"
+  },
+  "optSizeS": {
+    "message": "Klein"
+  },
+  "optSizeM": {
+    "message": "Mittel"
+  },
+  "optSizeL": {
+    "message": "Groß"
+  },
+  "filterParticipants": {
+    "message": "Teilnehmer filtern"
+  },
+  "toggleSummary": {
+    "message": "Zusammenfassungsseite einschließen"
+  },
+  "toggleTimestamps": {
+    "message": "Zeitstempel einschließen"
+  },
+  "toggleGroupSender": {
+    "message": "Nachrichten nach Absender gruppieren"
+  },
+  "toggleReactions": {
+    "message": "Reaktionen anzeigen"
+  },
+  "toggleMediaLabels": {
+    "message": "Medienbeschriftungen anzeigen"
+  },
+  "toggleSystemMessages": {
+    "message": "Systemnachrichten anzeigen"
+  },
+  "toggleHideQuotes": {
+    "message": "Zitierte Antworten ausblenden"
+  },
+  "btnDownloadMd": {
+    "message": "Markdown herunterladen (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "JSON herunterladen (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Einstellungen & Info"
+  },
+  "btnBack": {
+    "message": "Zurück"
+  },
+  "settingsTheme": {
+    "message": "Design"
+  },
+  "themeDark": {
+    "message": "Dunkel"
+  },
+  "themeLight": {
+    "message": "Hell"
+  },
+  "settingsVersion": {
+    "message": "Erweiterungsversion"
+  },
+  "settingsDeveloper": {
+    "message": "Entwickler"
+  },
+  "settingsPrivacy": {
+    "message": "Datenschutz"
+  },
+  "privacyClientSide": {
+    "message": "100 % lokal"
+  },
+  "settingsDebugTitle": {
+    "message": "Debug-Protokollierung"
+  },
+  "settingsDebugNote": {
+    "message": "Phasenwechsel & Diagnose protokollieren"
+  },
+  "settingsThoroughTitle": {
+    "message": "Gründlicher Scan (immer prüfen)"
+  },
+  "settingsThoroughNote": {
+    "message": "Immer den zweiten Prüfdurchlauf ausführen, auch wenn Durchlauf 1 sauber aussieht."
+  },
+  "integrityAuditTitle": {
+    "message": "Scan-Integrität & Abdeckungsprüfung"
+  },
+  "btnVerifyScan": {
+    "message": "Scan prüfen"
+  },
+  "intCandidates": {
+    "message": "Gesehene Kandidatenzeilen"
+  },
+  "intCaptured": {
+    "message": "Erfasste Nachrichten"
+  },
+  "intSepSysNoise": {
+    "message": "Trenner / System / Rauschen"
+  },
+  "intUnrecognized": {
+    "message": "Unerkannte Zeilen"
+  },
+  "intOverlap": {
+    "message": "Überlappungsprüfungen"
+  },
+  "intScrollGaps": {
+    "message": "Scroll-Lücken (ohne Überlappung)"
+  },
+  "intVerifyDiffs": {
+    "message": "Prüfungsunterschiede"
+  },
+  "intRejectedSeps": {
+    "message": "Abgelehnte Trenner"
+  },
+  "intVerifyStatus": {
+    "message": "Prüfstatus"
+  },
+  "intPassTimings": {
+    "message": "Durchlaufzeiten"
+  },
+  "btnCopyDebugJson": {
+    "message": "Debug-Bericht kopieren (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Beispieltext einschließen (standardmäßig aus)"
+  },
+  "selectorDiagTitle": {
+    "message": "Selektor-Diagnose"
+  },
+  "btnRunCheck": {
+    "message": "Prüfung starten"
+  },
+  "btnClearSessionData": {
+    "message": "Sitzungsdaten löschen"
+  },
+  "clearDataTitle": {
+    "message": "Daten löschen?"
+  },
+  "clearDataDesc": {
+    "message": "Dies löscht den aktuellen Scan aus dem Speicher. Deine Chats bleiben unberührt."
+  },
+  "btnClear": {
+    "message": "Löschen"
   }
 }

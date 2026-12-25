@@ -35,7 +35,7 @@
             <rect x="14" y="12" width="7" height="9"></rect>
             <rect x="3" y="16" width="7" height="5"></rect>
           </svg>
-          <span class="rail-tooltip">Overview</span>
+          <span class="rail-tooltip" data-i18n="navOverview">Overview</span>
         </button>
 
         <button id="nav-btn-participants" class="rail-btn" role="tab" aria-selected="false" aria-label="Participants">
@@ -45,7 +45,7 @@
             <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
             <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
           </svg>
-          <span class="rail-tooltip">Participants</span>
+          <span class="rail-tooltip" data-i18n="navParticipants">Participants</span>
         </button>
 
         <button id="nav-btn-export" class="rail-btn" role="tab" aria-selected="false" aria-label="Export">
@@ -54,7 +54,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span class="rail-tooltip">Export</span>
+          <span class="rail-tooltip" data-i18n="navExport">Export</span>
         </button>
 
         <button id="nav-btn-settings" class="rail-btn" role="tab" aria-selected="false" aria-label="Settings">
@@ -62,7 +62,7 @@
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
-          <span class="rail-tooltip">Settings</span>
+          <span class="rail-tooltip" data-i18n="navSettings">Settings</span>
         </button>
       </nav>
     </div>
@@ -73,7 +73,7 @@
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
-        <span class="rail-tooltip">Rescan</span>
+        <span class="rail-tooltip" data-i18n="btnRescan">Rescan</span>
       </button>
 
       <button id="rail-btn-clear" class="rail-btn" aria-label="Clear session data">
@@ -81,7 +81,7 @@
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
         </svg>
-        <span class="rail-tooltip">Clear data</span>
+        <span class="rail-tooltip" data-i18n="btnClearData">Clear data</span>
       </button>
     </div>
   </aside>
@@ -98,7 +98,7 @@
             <span id="top-chat-title" class="top-chat-title">Detecting chat...</span>
             <span id="top-platform-badge" class="platform-badge hidden">WhatsApp</span>
           </div>
-          <span class="top-chat-subtitle" id="top-chat-sub">Active chat</span>
+          <span class="top-chat-subtitle" id="top-chat-sub" data-i18n="topActiveChat">Active chat</span>
         </div>
       </div>
 
@@ -108,7 +108,7 @@
             <polyline points="23 4 23 10 17 10"></polyline>
             <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
           </svg>
-          <span>Refresh</span>
+          <span data-i18n="btnRefresh">Refresh</span>
         </button>
       </div>
     </header>
@@ -120,7 +120,7 @@
       <section id="whats-new-card" class="flat-card whats-new-card hidden" role="region" aria-labelledby="whats-new-title">
         <div class="whats-new-head">
           <div class="whats-new-title-wrap">
-            <span class="whats-new-badge" aria-hidden="true">New</span>
+            <span class="whats-new-badge" aria-hidden="true" data-i18n="badgeNew">New</span>
             <h2 id="whats-new-title" class="whats-new-title">ChatFlow was updated</h2>
           </div>
           <button id="btn-whats-new-close" class="whats-new-close" type="button" aria-label="Dismiss update notes">
@@ -140,14 +140,14 @@
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
         </div>
-        <h2 class="state-title">WhatsApp or Messenger</h2>
-        <p class="state-desc">Open WhatsApp Web or Facebook Messenger and select any conversation to begin scanning.</p>
+        <h2 class="state-title" data-i18n="notSupportedTitle">WhatsApp or Messenger</h2>
+        <p class="state-desc" data-i18n="notSupportedDesc">Open WhatsApp Web or Facebook Messenger and select any conversation to begin scanning.</p>
         <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
           <button id="btn-open-wa" class="btn btn-primary btn-block">
-            <span>Open WhatsApp Web</span>
+            <span data-i18n="btnOpenWa">Open WhatsApp Web</span>
           </button>
           <button id="btn-open-msgr" class="btn btn-primary btn-block" data-platform="messenger">
-            <span>Open Messenger</span>
+            <span data-i18n="btnOpenMsgr">Open Messenger</span>
           </button>
         </div>
       </section>
@@ -159,8 +159,8 @@
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
         </div>
-        <h2 class="state-title">Select a Conversation</h2>
-        <p class="state-desc" id="select-chat-desc">Click any chat on WhatsApp Web or Messenger to start analyzing and exporting.</p>
+        <h2 class="state-title" data-i18n="selectChatTitle">Select a Conversation</h2>
+        <p class="state-desc" id="select-chat-desc" data-i18n="selectChatDesc">Click any chat on WhatsApp Web or Messenger to start analyzing and exporting.</p>
       </section>
 
       <!-- State: Ready to Scan -->
@@ -171,13 +171,13 @@
           </svg>
         </div>
         <h2 class="state-title" id="ready-title-text">Ready to Scan</h2>
-        <p class="state-desc">Click below to read all messages from the beginning to the latest message.</p>
-        <div class="flat-input-group" style="text-align:left; margin: 10px 0 12px;">
-          <label class="input-label" for="ready-my-name">Your name in this export</label>
+        <p class="state-desc" data-i18n="readyDesc">Click below to read all messages from the beginning to the latest message.</p>
+        <div class="flat-input-group" style="text-align:start; margin: 10px 0 12px;">
+          <label class="input-label" for="ready-my-name" data-i18n="yourNameExport">Your name in this export</label>
           <input type="text" id="ready-my-name" class="flat-input" placeholder="Me" maxlength="60" autocomplete="name" />
         </div>
         <button id="btn-scan" class="btn btn-primary btn-block">
-          <span>Scan this chat</span>
+          <span data-i18n="btnScan">Scan this chat</span>
         </button>
       </section>
 
@@ -218,8 +218,8 @@
           <span id="ready-badge" class="state-badge partial"><span class="badge-dot" aria-hidden="true"></span><span id="ready-badge-text">Partial history</span></span>
           <p class="scan-line" id="ready-status">History loaded back to -</p>
           <p class="scan-meta" id="ready-message"></p>
-          <div class="flat-input-group" style="text-align:left; margin: 8px 0 10px;">
-            <label class="input-label" for="scan-ready-my-name">Your name in this export</label>
+          <div class="flat-input-group" style="text-align:start; margin: 8px 0 10px;">
+            <label class="input-label" for="scan-ready-my-name" data-i18n="yourNameExport">Your name in this export</label>
             <input type="text" id="scan-ready-my-name" class="flat-input" placeholder="Me" maxlength="60" autocomplete="name" />
           </div>
           <div class="ready-actions">
@@ -280,17 +280,17 @@
             <line x1="12" y1="16" x2="12.01" y2="16"></line>
           </svg>
         </div>
-        <h2 class="state-title" style="color: #FF8A80;">Scan Notice</h2>
+        <h2 class="state-title" style="color: #FF8A80;" data-i18n="errorTitle">Scan Notice</h2>
         <p class="state-desc" id="error-message">Unable to read conversation.</p>
         <div style="display:flex; flex-direction:column; gap:8px; width:100%;">
           <button id="btn-reload-tab" class="btn btn-primary btn-block hidden" type="button">
             <span data-i18n="btnReloadTab">Reload tab</span>
           </button>
           <button id="btn-retry" class="btn btn-primary btn-block" type="button">
-            <span>Try again</span>
+            <span data-i18n="btnTryAgain">Try again</span>
           </button>
           <button id="btn-copy-error-details" class="btn btn-outline btn-block" type="button">
-            <span>Copy error details</span>
+            <span data-i18n="btnCopyErrorDetails">Copy error details</span>
           </button>
         </div>
       </section>
@@ -308,7 +308,7 @@
               <h2 class="complete-title" id="complete-title" tabindex="-1" data-i18n="scanComplete">Scan complete</h2>
             </div>
             <div id="cc-incomplete-banner" class="incomplete-banner hidden" role="status">
-              <strong>Scan may be incomplete</strong>
+              <strong data-i18n="incompleteTitle">Scan may be incomplete</strong>
               <span id="cc-incomplete-reason" class="incomplete-reason"></span>
             </div>
             <div class="complete-grid">
@@ -319,28 +319,28 @@
             <div id="cc-participants" class="participant-rows compact"></div>
             <div id="cc-split" class="split-bar" aria-hidden="true"></div>
 
-            <div class="mini-label health-title">Coverage audit</div>
+            <div class="mini-label health-title" data-i18n="coverageAudit">Coverage audit</div>
             <div id="cc-audit-grid" class="audit-grid">
-              <div class="audit-cell"><span>Candidates</span><strong id="cc-aud-candidates">0</strong></div>
-              <div class="audit-cell"><span>Exported</span><strong id="cc-aud-exported">0</strong></div>
-              <div class="audit-cell"><span>Sep / Sys / Noise</span><strong id="cc-aud-nonmsg">0 / 0 / 0</strong></div>
-              <div class="audit-cell"><span>Unrecognized</span><strong id="cc-aud-unrec">0</strong></div>
-              <div class="audit-cell"><span>Scroll gaps</span><strong id="cc-aud-gaps">0</strong></div>
-              <div class="audit-cell"><span>Verify diffs</span><strong id="cc-aud-diffs">0</strong></div>
-              <div class="audit-cell"><span>Verification</span><strong id="cc-aud-verify-status">Skipped</strong></div>
-              <div class="audit-cell"><span>Pass timings</span><strong id="cc-aud-timings">-</strong></div>
+              <div class="audit-cell"><span data-i18n="auditCandidates">Candidates</span><strong id="cc-aud-candidates">0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditExported">Exported</span><strong id="cc-aud-exported">0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditNonMsg">Sep / Sys / Noise</span><strong id="cc-aud-nonmsg">0 / 0 / 0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditUnrecognized">Unrecognized</span><strong id="cc-aud-unrec">0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditScrollGaps">Scroll gaps</span><strong id="cc-aud-gaps">0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditVerifyDiffs">Verify diffs</span><strong id="cc-aud-diffs">0</strong></div>
+              <div class="audit-cell"><span data-i18n="auditVerification">Verification</span><strong id="cc-aud-verify-status">Skipped</strong></div>
+              <div class="audit-cell"><span data-i18n="auditPassTimings">Pass timings</span><strong id="cc-aud-timings">-</strong></div>
             </div>
             <div id="cc-verify-bar" class="cc-verify-bar">
               <span id="cc-verify-note" class="cc-verify-note">Verification: not needed</span>
-              <button id="btn-cc-verify-now" class="btn btn-outline btn-xs" type="button">Verify now</button>
+              <button id="btn-cc-verify-now" class="btn btn-outline btn-xs" type="button" data-i18n="btnVerifyNow">Verify now</button>
             </div>
 
             <div class="mini-label health-title" data-i18n="scanHealth">Scan health</div>
             <ul id="health-list" class="health-list"></ul>
 
             <div id="cc-debug-bar" class="debug-report-bar hidden">
-              <button id="btn-cc-copy-debug" class="btn btn-outline btn-block" type="button">Copy debug report</button>
-              <label class="debug-sample-opt"><input id="chk-cc-include-sample" type="checkbox" /> Include sample text</label>
+              <button id="btn-cc-copy-debug" class="btn btn-outline btn-block" type="button" data-i18n="btnCopyDebugReport">Copy debug report</button>
+              <label class="debug-sample-opt"><input id="chk-cc-include-sample" type="checkbox" /> <span data-i18n="includeSampleText">Include sample text</span></label>
             </div>
 
             <div class="complete-actions">
@@ -354,31 +354,31 @@
           <!-- Partial Scan Notice Banner (hidden by default) -->
           <div id="partial-scan-banner" class="partial-scan-banner hidden">
             <div class="partial-scan-text">
-              <span class="partial-scan-title">Scanned from loaded messages only. Older messages were not loaded.</span>
+              <span class="partial-scan-title" data-i18n="partialBannerTitle">Scanned from loaded messages only. Older messages were not loaded.</span>
               <span class="partial-scan-desc" id="partial-oldest-date">Starts from -</span>
             </div>
             <button id="btn-rescan-all" class="btn btn-outline btn-rescan-all" aria-label="Rescan all conversation history">
-              <span>Rescan all</span>
+              <span data-i18n="btnRescanAll">Rescan all</span>
             </button>
           </div>
 
           <!-- Sender Imbalance Warning Banner (shown if >95% attributed to one sender) -->
-          <div id="sender-warning-banner" class="partial-scan-banner hidden" style="border-left: 3px solid #F2994A; background: rgba(242, 153, 74, 0.1);">
+          <div id="sender-warning-banner" class="partial-scan-banner hidden" style="border-inline-start: 3px solid #F2994A; background: rgba(242, 153, 74, 0.1);">
             <div class="partial-scan-text">
-              <span class="partial-scan-title" style="color: #F2994A;">Sender imbalance warning</span>
+              <span class="partial-scan-title" style="color: #F2994A;" data-i18n="senderImbalanceTitle">Sender imbalance warning</span>
               <span class="partial-scan-desc" id="sender-warning-desc">Over 95% of messages were attributed to one sender.</span>
             </div>
           </div>
 
           <!-- Non-fatal Check Warning Banner (shown if a post-scan sub-step failed) -->
-          <div id="checks-warning-banner" class="partial-scan-banner hidden" style="border-left: 3px solid #F59E0B; background: rgba(245, 158, 11, 0.12);">
+          <div id="checks-warning-banner" class="partial-scan-banner hidden" style="border-inline-start: 3px solid #F59E0B; background: rgba(245, 158, 11, 0.12);">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
               <div class="partial-scan-text">
-                <span class="partial-scan-title" style="color: #F59E0B;">Some checks could not run</span>
+                <span class="partial-scan-title" style="color: #F59E0B;" data-i18n="checksWarningTitle">Some checks could not run</span>
                 <span class="partial-scan-desc" id="checks-warning-desc">Scan finished, but one or more post-scan checks hit an error.</span>
               </div>
               <button id="btn-copy-substep-error" class="btn btn-outline" type="button" style="padding: 4px 8px; font-size: 11px; white-space: nowrap;">
-                <span>Copy error details</span>
+                <span data-i18n="btnCopyErrorDetails">Copy error details</span>
               </button>
             </div>
           </div>
@@ -386,7 +386,7 @@
           <!-- Highlight Card -->
           <div class="highlight-card">
             <div class="highlight-left">
-              <span class="highlight-label">Total messages</span>
+              <span class="highlight-label" data-i18n="totalMessages">Total messages</span>
               <div class="highlight-number" id="hl-total-messages">0</div>
               <div class="highlight-delta">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -416,9 +416,9 @@
                 </svg>
               </div>
               <div style="overflow:hidden;">
-                <div class="card-title-sm">Participants</div>
+                <div class="card-title-sm" data-i18n="participantsTitle">Participants</div>
                 <div class="card-val-sm" id="card-participants-count">0</div>
-                <div class="card-sub-sm">Active senders</div>
+                <div class="card-sub-sm" data-i18n="activeSenders">Active senders</div>
               </div>
             </div>
 
@@ -432,7 +432,7 @@
                 </svg>
               </div>
               <div style="overflow:hidden;">
-                <div class="card-title-sm">Date range</div>
+                <div class="card-title-sm" data-i18n="dateRange">Date range</div>
                 <div class="card-val-sm" id="card-days-span">0 days</div>
                 <div class="card-sub-sm" id="card-date-range">-</div>
               </div>
@@ -441,14 +441,14 @@
 
           <!-- Table Card: Monthly Activity Breakdown -->
           <div class="flat-card">
-            <div class="card-title-sm">Activity breakdown</div>
+            <div class="card-title-sm" data-i18n="activityBreakdown">Activity breakdown</div>
             <table class="flat-table">
               <thead>
                 <tr>
-                  <th>Period</th>
-                  <th>Messages</th>
-                  <th>Share</th>
-                  <th>Change</th>
+                  <th data-i18n="colPeriod">Period</th>
+                  <th data-i18n="colMessages">Messages</th>
+                  <th data-i18n="colShare">Share</th>
+                  <th data-i18n="colChange">Change</th>
                 </tr>
               </thead>
               <tbody id="activity-table-body">
@@ -459,7 +459,7 @@
 
           <!-- Weekday Chart Card -->
           <div class="flat-card">
-            <div class="card-title-sm">Messages by weekday</div>
+            <div class="card-title-sm" data-i18n="messagesByWeekday">Messages by weekday</div>
             <div class="weekday-chart" id="weekday-chart-container">
               <!-- Populated dynamically -->
             </div>
@@ -492,19 +492,19 @@
 
             <!-- Segmented Control -->
             <div class="segmented-control">
-              <button id="seg-all" class="segmented-btn active">All messages</button>
-              <button id="seg-filter" class="segmented-btn">Date filter</button>
+              <button id="seg-all" class="segmented-btn active" data-i18n="segAll">All messages</button>
+              <button id="seg-filter" class="segmented-btn" data-i18n="segFilter">Date filter</button>
             </div>
 
             <!-- Date Range Filter Box -->
             <div id="export-date-box" style="display:none; flex-direction:column; gap:8px;">
               <div style="display:flex; gap:8px;">
                 <div class="flat-input-group" style="flex:1;">
-                  <span class="input-label">Start date</span>
+                  <span class="input-label" data-i18n="startDate">Start date</span>
                   <input type="date" id="exp-from-date" class="flat-input" />
                 </div>
                 <div class="flat-input-group" style="flex:1;">
-                  <span class="input-label">End date</span>
+                  <span class="input-label" data-i18n="endDate">End date</span>
                   <input type="date" id="exp-to-date" class="flat-input" />
                 </div>
               </div>
@@ -530,7 +530,7 @@
               <div class="flat-input-group">
                 <span class="input-label" data-i18n="exportDateFormat">Date format</span>
                 <select id="exp-date-format" class="flat-input">
-                  <option value="auto">Auto (Locale)</option>
+                  <option value="auto" data-i18n="optAutoLocale">Auto (Locale)</option>
                   <option value="DMY">DD/MM/YYYY</option>
                   <option value="MDY">MM/DD/YYYY</option>
                   <option value="YMD">YYYY-MM-DD</option>
@@ -539,9 +539,9 @@
               <div class="flat-input-group">
                 <span class="input-label" data-i18n="exportTimeFormat">Time format</span>
                 <select id="exp-time-format" class="flat-input">
-                  <option value="auto">Auto (Locale)</option>
-                  <option value="12h">12-hour</option>
-                  <option value="24h">24-hour</option>
+                  <option value="auto" data-i18n="optAutoLocale">Auto (Locale)</option>
+                  <option value="12h" data-i18n="optTime12h">12-hour</option>
+                  <option value="24h" data-i18n="optTime24h">24-hour</option>
                 </select>
               </div>
               <div class="flat-input-group">
@@ -554,16 +554,16 @@
               <div class="flat-input-group">
                 <span class="input-label" data-i18n="exportFontSize">Font size</span>
                 <select id="exp-font-size" class="flat-input">
-                  <option value="S">Small</option>
-                  <option value="M" selected>Medium</option>
-                  <option value="L">Large</option>
+                  <option value="S" data-i18n="optSizeS">Small</option>
+                  <option value="M" selected data-i18n="optSizeM">Medium</option>
+                  <option value="L" data-i18n="optSizeL">Large</option>
                 </select>
               </div>
             </div>
 
             <!-- My Name & Rename Participants -->
             <div class="flat-input-group">
-              <label class="input-label" for="exp-my-name">Your name in this export</label>
+              <label class="input-label" for="exp-my-name" data-i18n="yourNameExport">Your name in this export</label>
               <input type="text" id="exp-my-name" class="flat-input" placeholder="Me" maxlength="60" autocomplete="name" />
             </div>
 
@@ -572,42 +572,47 @@
               <div id="exp-rename-list" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
             </details>
 
+            <details id="exp-filter-participants-details" style="font-size:12px;">
+              <summary style="cursor:pointer; color:var(--text-secondary); font-weight:600;" data-i18n="filterParticipants">Filter participants</summary>
+              <div id="exp-participant-filter-list" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
+            </details>
+
             <!-- Toggles -->
-            <div style="display:flex; flex-direction:column; gap:2px; border-top:1px solid var(--border); padding-top:6px;">
+            <div style="display:flex; flex-direction:column; gap:2px; border-top:1px solid var(--border-divider); padding-top:6px;">
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Include summary page</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleSummary">Include summary page</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-summary" checked /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Include timestamps</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleTimestamps">Include timestamps</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-timestamps" checked /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Group messages by sender</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleGroupSender">Group messages by sender</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-group-sender" /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Show reactions</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleReactions">Show reactions</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-reactions" checked /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Show media labels</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleMediaLabels">Show media labels</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-media-labels" checked /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Show system messages</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleSystemMessages">Show system messages</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-system-messages" checked /><span class="toggle-slider"></span></div>
               </label>
               <label class="toggle-wrapper" style="padding:3px 0;">
-                <div class="toggle-text"><span class="toggle-title">Hide quoted replies</span></div>
+                <div class="toggle-text"><span class="toggle-title" data-i18n="toggleHideQuotes">Hide quoted replies</span></div>
                 <div class="flat-toggle"><input type="checkbox" id="exp-hide-quotes" /><span class="toggle-slider"></span></div>
               </label>
             </div>
 
             <!-- Live Mini Preview (first 5 blocks) -->
-            <div style="border-top:1px solid var(--border); padding-top:8px;">
+            <div style="border-top:1px solid var(--border-divider); padding-top:8px;">
               <div class="input-label" style="margin-bottom:6px;" data-i18n="previewTitle">Live preview (first 5 blocks)</div>
-              <div id="exp-live-preview" style="background:var(--surface-inner); border:1px solid var(--border); border-radius:8px; padding:8px; max-height:190px; overflow-y:auto; font-size:11px; line-height:1.4;">
+              <div id="exp-live-preview" style="background:var(--bg-inner); border:1px solid var(--border-inner); border-radius:8px; padding:8px; max-height:190px; overflow-y:auto; font-size:11px; line-height:1.4;">
                 Scan a chat to preview the export layout.
               </div>
             </div>
@@ -639,20 +644,42 @@
                 </svg>
                 <span data-i18n="btnDownloadTxt">Download text (.txt)</span>
               </button>
+
+              <button id="btn-export-md" class="btn btn-outline btn-block" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                  <path d="M6 15V9l3 3 3-3v6"></path>
+                  <path d="M16 9v6m0 0-2-2m2 2 2-2"></path>
+                </svg>
+                <span data-i18n="btnDownloadMd">Download Markdown (.md)</span>
+              </button>
+
+              <button id="btn-export-json" class="btn btn-outline btn-block" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"></path>
+                  <path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"></path>
+                </svg>
+                <span data-i18n="btnDownloadJson">Download JSON (.json)</span>
+              </button>
             </div>
           </div>
         </div>
 
-        <!-- TAB 4: SETTINGS -->
-        <div id="tab-settings" class="tab-content hidden">
+      </section>
+
+      <!-- TAB 4: SETTINGS (accessible before and after scanning) -->
+      <section id="tab-settings" class="tab-content hidden">
           <div class="flat-card">
-            <div class="card-title-sm">Settings & About</div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div class="card-title-sm" data-i18n="settingsAboutTitle">Settings &amp; About</div>
+              <button id="btn-settings-back" class="btn btn-outline btn-xs hidden" type="button" data-i18n="btnBack">Back</button>
+            </div>
             <div class="settings-list">
               <div class="settings-row">
-                <span class="settings-label">Theme</span>
+                <span class="settings-label" data-i18n="settingsTheme">Theme</span>
                 <div class="theme-switch-group">
-                  <button id="theme-dark-btn" class="theme-btn active">Dark</button>
-                  <button id="theme-light-btn" class="theme-btn">Light</button>
+                  <button id="theme-dark-btn" class="theme-btn active" data-i18n="themeDark">Dark</button>
+                  <button id="theme-light-btn" class="theme-btn" data-i18n="themeLight">Light</button>
                 </div>
               </div>
               <div class="settings-row" style="flex-direction:column; align-items:stretch; gap:4px; padding:6px 0;">
@@ -660,21 +687,21 @@
                 <input type="text" id="setting-my-name" class="flat-input" placeholder="Me" maxlength="60" autocomplete="name" />
               </div>
               <div class="settings-row">
-                <span class="settings-label">Extension version</span>
+                <span class="settings-label" data-i18n="settingsVersion">Extension version</span>
                 <span id="setting-ext-version" class="settings-val">ChatFlow</span>
               </div>
               <div class="settings-row">
-                <span class="settings-label">Developer</span>
+                <span class="settings-label" data-i18n="settingsDeveloper">Developer</span>
                 <span class="settings-val" style="color:var(--primary-green); font-weight:600;">S.I.Mihan</span>
               </div>
               <div class="settings-row">
-                <span class="settings-label">Privacy</span>
-                <span class="settings-val">100% Client-Side</span>
+                <span class="settings-label" data-i18n="settingsPrivacy">Privacy</span>
+                <span class="settings-val" data-i18n="privacyClientSide">100% Client-Side</span>
               </div>
               <div class="settings-row" style="padding: 6px 0;">
                 <div class="toggle-text" style="flex:1;">
-                  <span class="settings-label" style="display:block;">Debug Logging</span>
-                  <span class="settings-desc-note" style="display:block; padding:0; margin-top:2px;">Log phase changes & diagnostics</span>
+                  <span class="settings-label" style="display:block;" data-i18n="settingsDebugTitle">Debug Logging</span>
+                  <span class="settings-desc-note" style="display:block; padding:0; margin-top:2px;" data-i18n="settingsDebugNote">Log phase changes &amp; diagnostics</span>
                 </div>
                 <div class="flat-toggle">
                   <input type="checkbox" id="setting-debug-mode" />
@@ -693,8 +720,8 @@
               </div>
               <div class="settings-row" style="padding: 6px 0;">
                 <div class="toggle-text" style="flex:1;">
-                  <span class="settings-label" style="display:block;">Thorough scan (always verify)</span>
-                  <span class="settings-desc-note" style="display:block; padding:0; margin-top:2px;">Always run the full second verification pass even when Pass 1 looks clean.</span>
+                  <span class="settings-label" style="display:block;" data-i18n="settingsThoroughTitle">Thorough scan (always verify)</span>
+                  <span class="settings-desc-note" style="display:block; padding:0; margin-top:2px;" data-i18n="settingsThoroughNote">Always run the full second verification pass even when Pass 1 looks clean.</span>
                 </div>
                 <div class="flat-toggle">
                   <input type="checkbox" id="setting-thorough-scan" />
@@ -736,83 +763,81 @@
             <pre id="diag-direction-log" class="diag-log" tabindex="0">No scan yet.</pre>
 
             <!-- Scan Integrity & Verification Card -->
-            <div id="integrity-card" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+            <div id="integrity-card" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-divider);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span class="settings-label" style="font-weight: 600;">Scan Integrity &amp; Coverage Audit</span>
+                <span class="settings-label" style="font-weight: 600;" data-i18n="integrityAuditTitle">Scan Integrity &amp; Coverage Audit</span>
                 <button id="btn-verify-scan" class="btn btn-outline" style="padding: 3px 10px; font-size: 11px; height: 26px;">
-                  <span>Verify Scan</span>
+                  <span data-i18n="btnVerifyScan">Verify Scan</span>
                 </button>
               </div>
               <div class="settings-list" style="font-size: 11px; margin-bottom: 8px;">
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Candidate Rows Seen</span>
+                  <span class="settings-label" data-i18n="intCandidates">Candidate Rows Seen</span>
                   <span id="int-candidates" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Messages Captured</span>
+                  <span class="settings-label" data-i18n="intCaptured">Messages Captured</span>
                   <span id="int-total-msgs" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Separators / System / Noise</span>
+                  <span class="settings-label" data-i18n="intSepSysNoise">Separators / System / Noise</span>
                   <span id="int-sep-sys-noise" class="settings-val">0 / 0 / 0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Unrecognized Rows</span>
+                  <span class="settings-label" data-i18n="intUnrecognized">Unrecognized Rows</span>
                   <span id="int-unrecognized" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Overlap Verifications</span>
+                  <span class="settings-label" data-i18n="intOverlap">Overlap Verifications</span>
                   <span id="int-overlap-merges" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Scroll Gaps (No-overlap)</span>
+                  <span class="settings-label" data-i18n="intScrollGaps">Scroll Gaps (No-overlap)</span>
                   <span id="int-no-overlap" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Verification Differences</span>
+                  <span class="settings-label" data-i18n="intVerifyDiffs">Verification Differences</span>
                   <span id="int-verify-diffs" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Rejected Separators</span>
+                  <span class="settings-label" data-i18n="intRejectedSeps">Rejected Separators</span>
                   <span id="int-rejected-seps" class="settings-val">0</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Verification Status</span>
+                  <span class="settings-label" data-i18n="intVerifyStatus">Verification Status</span>
                   <span id="int-verify-status" class="settings-val">Skipped</span>
                 </div>
                 <div class="settings-row" style="padding: 4px 0;">
-                  <span class="settings-label">Pass Timings</span>
+                  <span class="settings-label" data-i18n="intPassTimings">Pass Timings</span>
                   <span id="int-pass-timings" class="settings-val">-</span>
                 </div>
               </div>
               <div class="debug-report-bar" style="margin-bottom: 8px;">
-                <button id="btn-copy-debug-report" class="btn btn-outline btn-block" type="button" style="font-size: 11px; height: 28px;">Copy debug report (JSON)</button>
-                <label class="debug-sample-opt"><input id="chk-include-sample-text" type="checkbox" /> Include sample text (off by default)</label>
+                <button id="btn-copy-debug-report" class="btn btn-outline btn-block" type="button" style="font-size: 11px; height: 28px;" data-i18n="btnCopyDebugJson">Copy debug report (JSON)</button>
+                <label class="debug-sample-opt"><input id="chk-include-sample-text" type="checkbox" /> <span data-i18n="includeSampleTextDefault">Include sample text (off by default)</span></label>
               </div>
-              <div id="verify-scan-result" class="settings-desc-note" style="font-family: monospace; font-size: 11px; line-height: 1.5; background: var(--surface-inner); border-radius: 8px; padding: 8px 10px; min-height: 32px;">
+              <div id="verify-scan-result" class="settings-desc-note" style="font-family: monospace; font-size: 11px; line-height: 1.5; background: var(--bg-inner); border-radius: 8px; padding: 8px 10px; min-height: 32px;">
                 Run a scan to view integrity details, or click "Verify Scan" to sample against visible chat.
               </div>
             </div>
 
             <!-- Selector Health Check Card -->
-            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-divider);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span class="settings-label" style="font-weight: 600;">Selector Diagnostics</span>
+                <span class="settings-label" style="font-weight: 600;" data-i18n="selectorDiagTitle">Selector Diagnostics</span>
                 <button id="btn-run-healthcheck" class="btn btn-outline" style="padding: 3px 10px; font-size: 11px; height: 26px;">
-                  <span>Run Check</span>
+                  <span data-i18n="btnRunCheck">Run Check</span>
                 </button>
               </div>
-              <div id="healthcheck-container" class="settings-desc-note" style="font-family: monospace; font-size: 11px; line-height: 1.5; background: var(--surface-inner); border-radius: 8px; padding: 8px 10px; min-height: 48px;">
+              <div id="healthcheck-container" class="settings-desc-note" style="font-family: monospace; font-size: 11px; line-height: 1.5; background: var(--bg-inner); border-radius: 8px; padding: 8px 10px; min-height: 48px;">
                 Click "Run Check" to test active chat selectors.
               </div>
             </div>
 
             <button id="btn-settings-clear" class="btn btn-outline btn-block" style="color:var(--negative); border-color:rgba(239,83,80,0.3); margin-top:12px;">
-              <span>Clear session data</span>
+              <span data-i18n="btnClearSessionData">Clear session data</span>
             </button>
           </div>
-        </div>
-
       </section>
 
     </main>
@@ -882,11 +907,11 @@
   <!-- ─── Confirm Popover ─────────────────────────────────────────────────── -->
   <div id="popover-backdrop" class="popover-backdrop" role="dialog" aria-modal="true">
     <div class="popover-box">
-      <div class="popover-title">Clear data?</div>
-      <div class="popover-desc">This erases the current scan from memory. Your chats remain untouched.</div>
+      <div class="popover-title" data-i18n="clearDataTitle">Clear data?</div>
+      <div class="popover-desc" data-i18n="clearDataDesc">This erases the current scan from memory. Your chats remain untouched.</div>
       <div class="popover-actions">
-        <button id="popover-cancel" class="btn btn-outline" style="flex:1;">Cancel</button>
-        <button id="popover-confirm" class="btn btn-danger" style="flex:1;">Clear</button>
+        <button id="popover-cancel" class="btn btn-outline" style="flex:1;" data-i18n="btnCancel">Cancel</button>
+        <button id="popover-confirm" class="btn btn-danger" style="flex:1;" data-i18n="btnClear">Clear</button>
       </div>
     </div>
   </div>

@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Reload tab"
+  },
+  "btnClearData": {
+    "message": "Clear data"
+  },
+  "topActiveChat": {
+    "message": "Active chat"
+  },
+  "btnRefresh": {
+    "message": "Refresh"
+  },
+  "badgeNew": {
+    "message": "New"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp or Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Open WhatsApp Web or Facebook Messenger and select any conversation to begin scanning."
+  },
+  "btnOpenWa": {
+    "message": "Open WhatsApp Web"
+  },
+  "btnOpenMsgr": {
+    "message": "Open Messenger"
+  },
+  "selectChatTitle": {
+    "message": "Select a Conversation"
+  },
+  "selectChatDesc": {
+    "message": "Click any chat on WhatsApp Web or Messenger to start analyzing and exporting."
+  },
+  "readyDesc": {
+    "message": "Click below to read all messages from the beginning to the latest message."
+  },
+  "yourNameExport": {
+    "message": "Your name in this export"
+  },
+  "errorTitle": {
+    "message": "Scan Notice"
+  },
+  "btnTryAgain": {
+    "message": "Try again"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Copy error details"
+  },
+  "incompleteTitle": {
+    "message": "Scan may be incomplete"
+  },
+  "coverageAudit": {
+    "message": "Coverage audit"
+  },
+  "auditCandidates": {
+    "message": "Candidates"
+  },
+  "auditExported": {
+    "message": "Exported"
+  },
+  "auditNonMsg": {
+    "message": "Sep / Sys / Noise"
+  },
+  "auditUnrecognized": {
+    "message": "Unrecognized"
+  },
+  "auditScrollGaps": {
+    "message": "Scroll gaps"
+  },
+  "auditVerifyDiffs": {
+    "message": "Verify diffs"
+  },
+  "auditVerification": {
+    "message": "Verification"
+  },
+  "auditPassTimings": {
+    "message": "Pass timings"
+  },
+  "btnVerifyNow": {
+    "message": "Verify now"
+  },
+  "btnCopyDebugReport": {
+    "message": "Copy debug report"
+  },
+  "includeSampleText": {
+    "message": "Include sample text"
+  },
+  "partialBannerTitle": {
+    "message": "Scanned from loaded messages only. Older messages were not loaded."
+  },
+  "btnRescanAll": {
+    "message": "Rescan all"
+  },
+  "senderImbalanceTitle": {
+    "message": "Sender imbalance warning"
+  },
+  "checksWarningTitle": {
+    "message": "Some checks could not run"
+  },
+  "activeSenders": {
+    "message": "Active senders"
+  },
+  "activityBreakdown": {
+    "message": "Activity breakdown"
+  },
+  "colPeriod": {
+    "message": "Period"
+  },
+  "colMessages": {
+    "message": "Messages"
+  },
+  "colShare": {
+    "message": "Share"
+  },
+  "colChange": {
+    "message": "Change"
+  },
+  "messagesByWeekday": {
+    "message": "Messages by weekday"
+  },
+  "segAll": {
+    "message": "All messages"
+  },
+  "segFilter": {
+    "message": "Date filter"
+  },
+  "startDate": {
+    "message": "Start date"
+  },
+  "endDate": {
+    "message": "End date"
+  },
+  "optAutoLocale": {
+    "message": "Auto (Locale)"
+  },
+  "optTime12h": {
+    "message": "12-hour"
+  },
+  "optTime24h": {
+    "message": "24-hour"
+  },
+  "optSizeS": {
+    "message": "Small"
+  },
+  "optSizeM": {
+    "message": "Medium"
+  },
+  "optSizeL": {
+    "message": "Large"
+  },
+  "filterParticipants": {
+    "message": "Filter participants"
+  },
+  "toggleSummary": {
+    "message": "Include summary page"
+  },
+  "toggleTimestamps": {
+    "message": "Include timestamps"
+  },
+  "toggleGroupSender": {
+    "message": "Group messages by sender"
+  },
+  "toggleReactions": {
+    "message": "Show reactions"
+  },
+  "toggleMediaLabels": {
+    "message": "Show media labels"
+  },
+  "toggleSystemMessages": {
+    "message": "Show system messages"
+  },
+  "toggleHideQuotes": {
+    "message": "Hide quoted replies"
+  },
+  "btnDownloadMd": {
+    "message": "Download Markdown (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "Download JSON (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Settings & About"
+  },
+  "btnBack": {
+    "message": "Back"
+  },
+  "settingsTheme": {
+    "message": "Theme"
+  },
+  "themeDark": {
+    "message": "Dark"
+  },
+  "themeLight": {
+    "message": "Light"
+  },
+  "settingsVersion": {
+    "message": "Extension version"
+  },
+  "settingsDeveloper": {
+    "message": "Developer"
+  },
+  "settingsPrivacy": {
+    "message": "Privacy"
+  },
+  "privacyClientSide": {
+    "message": "100% Client-Side"
+  },
+  "settingsDebugTitle": {
+    "message": "Debug Logging"
+  },
+  "settingsDebugNote": {
+    "message": "Log phase changes & diagnostics"
+  },
+  "settingsThoroughTitle": {
+    "message": "Thorough scan (always verify)"
+  },
+  "settingsThoroughNote": {
+    "message": "Always run the full second verification pass even when Pass 1 looks clean."
+  },
+  "integrityAuditTitle": {
+    "message": "Scan Integrity & Coverage Audit"
+  },
+  "btnVerifyScan": {
+    "message": "Verify Scan"
+  },
+  "intCandidates": {
+    "message": "Candidate Rows Seen"
+  },
+  "intCaptured": {
+    "message": "Messages Captured"
+  },
+  "intSepSysNoise": {
+    "message": "Separators / System / Noise"
+  },
+  "intUnrecognized": {
+    "message": "Unrecognized Rows"
+  },
+  "intOverlap": {
+    "message": "Overlap Verifications"
+  },
+  "intScrollGaps": {
+    "message": "Scroll Gaps (No-overlap)"
+  },
+  "intVerifyDiffs": {
+    "message": "Verification Differences"
+  },
+  "intRejectedSeps": {
+    "message": "Rejected Separators"
+  },
+  "intVerifyStatus": {
+    "message": "Verification Status"
+  },
+  "intPassTimings": {
+    "message": "Pass Timings"
+  },
+  "btnCopyDebugJson": {
+    "message": "Copy debug report (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Include sample text (off by default)"
+  },
+  "selectorDiagTitle": {
+    "message": "Selector Diagnostics"
+  },
+  "btnRunCheck": {
+    "message": "Run Check"
+  },
+  "btnClearSessionData": {
+    "message": "Clear session data"
+  },
+  "clearDataTitle": {
+    "message": "Clear data?"
+  },
+  "clearDataDesc": {
+    "message": "This erases the current scan from memory. Your chats remain untouched."
+  },
+  "btnClear": {
+    "message": "Clear"
   }
 }

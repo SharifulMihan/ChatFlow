@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Перезагрузить вкладку"
+  },
+  "btnClearData": {
+    "message": "Очистить данные"
+  },
+  "topActiveChat": {
+    "message": "Активный чат"
+  },
+  "btnRefresh": {
+    "message": "Обновить"
+  },
+  "badgeNew": {
+    "message": "Новое"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp или Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Откройте WhatsApp Web или Facebook Messenger и выберите любой чат для сканирования."
+  },
+  "btnOpenWa": {
+    "message": "Открыть WhatsApp Web"
+  },
+  "btnOpenMsgr": {
+    "message": "Открыть Messenger"
+  },
+  "selectChatTitle": {
+    "message": "Выберите чат"
+  },
+  "selectChatDesc": {
+    "message": "Нажмите на любой чат в WhatsApp Web или Messenger, чтобы начать анализ и экспорт."
+  },
+  "readyDesc": {
+    "message": "Нажмите ниже, чтобы прочитать все сообщения от начала до последнего."
+  },
+  "yourNameExport": {
+    "message": "Ваше имя в экспорте"
+  },
+  "errorTitle": {
+    "message": "Уведомление о сканировании"
+  },
+  "btnTryAgain": {
+    "message": "Повторить"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Копировать детали ошибки"
+  },
+  "incompleteTitle": {
+    "message": "Сканирование может быть неполным"
+  },
+  "coverageAudit": {
+    "message": "Аудит покрытия"
+  },
+  "auditCandidates": {
+    "message": "Кандидаты"
+  },
+  "auditExported": {
+    "message": "Экспортировано"
+  },
+  "auditNonMsg": {
+    "message": "Разд / Сист / Шум"
+  },
+  "auditUnrecognized": {
+    "message": "Не распознано"
+  },
+  "auditScrollGaps": {
+    "message": "Пропуски прокрутки"
+  },
+  "auditVerifyDiffs": {
+    "message": "Расхождения"
+  },
+  "auditVerification": {
+    "message": "Проверка"
+  },
+  "auditPassTimings": {
+    "message": "Время проходов"
+  },
+  "btnVerifyNow": {
+    "message": "Проверить сейчас"
+  },
+  "btnCopyDebugReport": {
+    "message": "Копировать отчёт отладки"
+  },
+  "includeSampleText": {
+    "message": "Включить пример текста"
+  },
+  "partialBannerTitle": {
+    "message": "Сканированы только загруженные сообщения. Более старые не загружены."
+  },
+  "btnRescanAll": {
+    "message": "Пересканировать всё"
+  },
+  "senderImbalanceTitle": {
+    "message": "Предупреждение о дисбалансе отправителей"
+  },
+  "checksWarningTitle": {
+    "message": "Некоторые проверки не выполнились"
+  },
+  "activeSenders": {
+    "message": "Активные отправители"
+  },
+  "activityBreakdown": {
+    "message": "Статистика активности"
+  },
+  "colPeriod": {
+    "message": "Период"
+  },
+  "colMessages": {
+    "message": "Сообщения"
+  },
+  "colShare": {
+    "message": "Доля"
+  },
+  "colChange": {
+    "message": "Изм."
+  },
+  "messagesByWeekday": {
+    "message": "Сообщения по дням недели"
+  },
+  "segAll": {
+    "message": "Все сообщения"
+  },
+  "segFilter": {
+    "message": "Фильтр по дате"
+  },
+  "startDate": {
+    "message": "Начальная дата"
+  },
+  "endDate": {
+    "message": "Конечная дата"
+  },
+  "optAutoLocale": {
+    "message": "Авто (Локаль)"
+  },
+  "optTime12h": {
+    "message": "12 часов"
+  },
+  "optTime24h": {
+    "message": "24 часа"
+  },
+  "optSizeS": {
+    "message": "Мелкий"
+  },
+  "optSizeM": {
+    "message": "Средний"
+  },
+  "optSizeL": {
+    "message": "Крупный"
+  },
+  "filterParticipants": {
+    "message": "Фильтр участников"
+  },
+  "toggleSummary": {
+    "message": "Включить страницу сводки"
+  },
+  "toggleTimestamps": {
+    "message": "Включить время"
+  },
+  "toggleGroupSender": {
+    "message": "Группировать по отправителю"
+  },
+  "toggleReactions": {
+    "message": "Показывать реакции"
+  },
+  "toggleMediaLabels": {
+    "message": "Показывать метки медиа"
+  },
+  "toggleSystemMessages": {
+    "message": "Показывать системные сообщения"
+  },
+  "toggleHideQuotes": {
+    "message": "Скрыть цитаты ответов"
+  },
+  "btnDownloadMd": {
+    "message": "Скачать Markdown (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "Скачать JSON (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Настройки и О программе"
+  },
+  "btnBack": {
+    "message": "Назад"
+  },
+  "settingsTheme": {
+    "message": "Тема"
+  },
+  "themeDark": {
+    "message": "Тёмная"
+  },
+  "themeLight": {
+    "message": "Светлая"
+  },
+  "settingsVersion": {
+    "message": "Версия расширения"
+  },
+  "settingsDeveloper": {
+    "message": "Разработчик"
+  },
+  "settingsPrivacy": {
+    "message": "Конфиденциальность"
+  },
+  "privacyClientSide": {
+    "message": "100% локально"
+  },
+  "settingsDebugTitle": {
+    "message": "Журнал отладки"
+  },
+  "settingsDebugNote": {
+    "message": "Журнал фаз и диагностики"
+  },
+  "settingsThoroughTitle": {
+    "message": "Тщательное сканирование (всегда проверять)"
+  },
+  "settingsThoroughNote": {
+    "message": "Всегда выполнять второй проход проверки, даже если первый прошёл без ошибок."
+  },
+  "integrityAuditTitle": {
+    "message": "Целостность и аудит покрытия"
+  },
+  "btnVerifyScan": {
+    "message": "Проверить скан"
+  },
+  "intCandidates": {
+    "message": "Обнаружено строк"
+  },
+  "intCaptured": {
+    "message": "Захвачено сообщений"
+  },
+  "intSepSysNoise": {
+    "message": "Разделители / Сист. / Шум"
+  },
+  "intUnrecognized": {
+    "message": "Нераспознанные строки"
+  },
+  "intOverlap": {
+    "message": "Проверки перекрытий"
+  },
+  "intScrollGaps": {
+    "message": "Пропуски прокрутки (без перекрытия)"
+  },
+  "intVerifyDiffs": {
+    "message": "Расхождения проверки"
+  },
+  "intRejectedSeps": {
+    "message": "Отклонённые разделители"
+  },
+  "intVerifyStatus": {
+    "message": "Статус проверки"
+  },
+  "intPassTimings": {
+    "message": "Время проходов"
+  },
+  "btnCopyDebugJson": {
+    "message": "Копировать отчёт отладки (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Включить пример текста (выкл. по умолчанию)"
+  },
+  "selectorDiagTitle": {
+    "message": "Диагностика селекторов"
+  },
+  "btnRunCheck": {
+    "message": "Проверить"
+  },
+  "btnClearSessionData": {
+    "message": "Очистить данные сеанса"
+  },
+  "clearDataTitle": {
+    "message": "Очистить данные?"
+  },
+  "clearDataDesc": {
+    "message": "Текущее сканирование будет удалено из памяти. Ваши чаты останутся нетронутыми."
+  },
+  "btnClear": {
+    "message": "Очистить"
   }
 }

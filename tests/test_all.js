@@ -1,5 +1,5 @@
 /**
- * scratch/test_all.js
+ * tests/test_all.js
  * Verification suite for ChatFlow scanner state machine, name sanitizer, and top detection.
  */
 

@@ -9,6 +9,12 @@ import { buildTxtContent, downloadTxt } from '../lib/exporter-txt.js';
 import { exportDocx } from '../lib/exporter-docx.js';
 import { exportPdf } from '../lib/exporter-pdf.js';
 import {
+  buildMarkdownContent,
+  downloadMarkdown,
+  buildJsonContent,
+  downloadJson
+} from '../lib/exporter-structured.js';
+import {
   DEFAULT_EXPORT_OPTIONS,
   normalizeExportOptions,
   prepareMessagesForExport,
@@ -16,6 +22,7 @@ import {
   computeParticipantStats,
   buildStats,
   formatExportTime,
+  formatLocalDateInput,
   formatMediaChip,
   formatReplyQuoteParts,
   resolveMyExportName,
@@ -63,12 +70,14 @@ let currentPlatform = 'WhatsApp';
 let cachedMessages = null;
 let cachedStats = null;
 let activeRailTab = 'overview';
+let lastNonSettingsState = AppState.NOT_SUPPORTED;
 let pollTimer = null;
 let currentScanPhase = 'idle'; // 'idle' | 'loading' | 'ready' | 'reading' | 'verifying' | 'preparing'
 let autoStartEnabled = false;
 let thoroughScanEnabled = false;
+let debugModeEnabled = false;
 let hideReadyTip = false;
-let pendingExportAction = null; // 'docx' | 'txt' | null when Confirm dialog is opened pre-export
+let pendingExportAction = null; // 'docx' | 'pdf' | 'txt' | 'md' | 'json' | null when Confirm dialog is opened pre-export
 let stopWatchdogTimer = null;
 
 function formatPassDuration(ms) {
@@ -160,7 +169,6 @@ function buildErrorDetailsText(extraError = null) {
     extension: 'ChatFlow',
     version: getExtensionVersion(),
     platform: cachedStats?.platform || currentPlatform,
-    chatName: cachedStats?.chatName || '',
     timestamp: new Date().toISOString(),
     errors: entries
   };
@@ -231,6 +239,7 @@ function installGlobalErrorHandlers() {
 // ─── State Switcher ───────────────────────────────────────────────────────────
 
 function setState(state, data = {}) {
+  lastNonSettingsState = state;
   const views = {
     [AppState.NOT_SUPPORTED]: $('state-not-supported'),
     [AppState.SELECT_CHAT]: $('state-select-chat'),
@@ -243,6 +252,8 @@ function setState(state, data = {}) {
   for (const [key, el] of Object.entries(views)) {
     if (el) el.classList.toggle('hidden', key !== state);
   }
+  $('tab-settings')?.classList.add('hidden');
+  $('btn-settings-back')?.classList.add('hidden');
 
   if (state === AppState.ERROR) {
     const rawMsg = data.message || 'Unable to read conversation.';
@@ -283,6 +294,40 @@ function setState(state, data = {}) {
 // ─── Rail Navigation Switcher ─────────────────────────────────────────────────
 
 function switchTab(tabId) {
+  const isScanningPhase =
+    currentScanPhase === 'loading' ||
+    currentScanPhase === 'reading' ||
+    currentScanPhase === 'verifying' ||
+    currentScanPhase === 'preparing';
+
+  if (tabId === 'settings' && isScanningPhase) {
+    showToast('Finish or stop the current scan before opening Settings.');
+    return;
+  }
+
+  const hasCompleteResults = lastNonSettingsState === AppState.COMPLETE;
+
+  if (tabId !== 'settings' && !hasCompleteResults) {
+    if (tabId === 'participants' || tabId === 'export') {
+      showToast('Scan a conversation first to view this tab.');
+    }
+    activeRailTab = 'overview';
+    setState(lastNonSettingsState);
+    const buttonsReset = {
+      overview: $('nav-btn-overview'),
+      participants: $('nav-btn-participants'),
+      export: $('nav-btn-export'),
+      settings: $('nav-btn-settings')
+    };
+    for (const [key, btn] of Object.entries(buttonsReset)) {
+      if (btn) {
+        btn.classList.toggle('active', key === 'overview');
+        btn.setAttribute('aria-selected', key === 'overview' ? 'true' : 'false');
+      }
+    }
+    return;
+  }
+
   activeRailTab = tabId;
 
   const buttons = {
@@ -299,11 +344,30 @@ function switchTab(tabId) {
     }
   }
 
+  const stateViews = [
+    $('state-not-supported'),
+    $('state-select-chat'),
+    $('state-ready'),
+    $('state-scanning'),
+    $('state-complete'),
+    $('state-error')
+  ];
+
+  if (tabId === 'settings') {
+    for (const el of stateViews) el?.classList.add('hidden');
+    $('tab-settings')?.classList.remove('hidden');
+    $('btn-settings-back')?.classList.toggle('hidden', hasCompleteResults);
+    return;
+  }
+
+  $('tab-settings')?.classList.add('hidden');
+  $('btn-settings-back')?.classList.add('hidden');
+  $('state-complete')?.classList.remove('hidden');
+
   const panels = {
     overview: $('tab-overview'),
     participants: $('tab-participants'),
-    export: $('tab-export'),
-    settings: $('tab-settings')
+    export: $('tab-export')
   };
 
   for (const [key, panel] of Object.entries(panels)) {
@@ -329,7 +393,7 @@ function getPlatformFromUrl(url) {
 
 // ─── Platform Theme & Action Icon ─────────────────────────────────────────────
 
-function setPlatformTheme(platformName) {
+function setPlatformTheme(platformName, tabId = currentTab?.id) {
   const platKey = (platformName || '').toLowerCase();
   let themeAttr = 'neutral';
   if (platKey.includes('whatsapp')) {
@@ -339,10 +403,10 @@ function setPlatformTheme(platformName) {
   }
 
   document.documentElement.setAttribute('data-platform', themeAttr);
-  updateToolbarIcon(themeAttr);
+  updateToolbarIcon(themeAttr, tabId);
 }
 
-function updateToolbarIcon(platformKey) {
+function updateToolbarIcon(platformKey, tabId = currentTab?.id) {
   let folder = 'icons/neutral';
   if (platformKey === 'whatsapp') {
     folder = 'icons/whatsapp';
@@ -352,11 +416,12 @@ function updateToolbarIcon(platformKey) {
 
   try {
     chrome.action.setIcon({
+      ...(tabId ? { tabId } : {}),
       path: {
-        16: `../${folder}/icon16.png`,
-        32: `../${folder}/icon32.png`,
-        48: `../${folder}/icon48.png`,
-        128: `../${folder}/icon128.png`
+        16: `/${folder}/icon16.png`,
+        32: `/${folder}/icon32.png`,
+        48: `/${folder}/icon48.png`,
+        128: `/${folder}/icon128.png`
       }
     }).catch(() => { });
   } catch (_) { }
@@ -386,9 +451,9 @@ async function findSupportedTab() {
     }
   } catch (_) { }
 
-  // 4. Query specifically for known platform URLs
+  // 4. Query specifically for known HTTPS platform URLs matching host_permissions
   try {
-    const waTabs = await chrome.tabs.query({ url: '*://web.whatsapp.com/*' });
+    const waTabs = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
     if (waTabs && waTabs.length > 0) {
       const active = waTabs.find(t => t.active);
       return active || waTabs[0];
@@ -396,18 +461,17 @@ async function findSupportedTab() {
   } catch (_) { }
 
   try {
-    const msgrTabs = await chrome.tabs.query({ url: ['*://www.messenger.com/*', '*://www.facebook.com/messages/*'] });
+    const msgrTabs = await chrome.tabs.query({
+      url: [
+        'https://www.messenger.com/*',
+        'https://www.facebook.com/messages/*',
+        'https://www.facebook.com/messages'
+      ]
+    });
     if (msgrTabs && msgrTabs.length > 0) {
       const active = msgrTabs.find(t => t.active);
       return active || msgrTabs[0];
     }
-  } catch (_) { }
-
-  // 5. Broad scan across all tabs
-  try {
-    const all = await chrome.tabs.query({});
-    const found = all.find(t => getPlatformFromUrl(t?.url));
-    if (found) return found;
   } catch (_) { }
 
   return null;
@@ -658,167 +722,25 @@ async function ensureContentScriptReady(tabId) {
 }
 
 /**
- * Inspect page DOM to check if a conversation is open and extract its clean name.
+ * Ask the content script whether a conversation is open and read its clean name
+ * via the platform adapter instead of injecting inline DOM-scraping scripts.
  */
-async function getChatInfoFromPage(tabId, platform) {
-  if (!tabId) return { hasOpenChat: false, chatName: '' };
+async function getChatInfoFromPage(tabId, _platform) {
+  if (!tabId) return { hasOpenChat: false, chatName: '', detectedMyName: '' };
 
   try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId },
-      args: [platform],
-      func: (plat) => {
-        function universalSanitize(raw) {
-          if (!raw || typeof raw !== 'string') return '';
-          let s = raw.replace(/[\u200B-\u200D\uFEFF\u200E\u200F\u202A-\u202E]/g, '').replace(/\s+/g, ' ').trim();
-          s = s.replace(/^(?:conversation\s+(?:titled|with|in|about)|chat\s+with|group\s+chat|conversa(?:ción)?\s+(?:con|titulada?)|unterhaltung\s+mit(?:\s+dem\s+titel)?)\s+/i, '');
-          s = s.replace(/^(?:শিরোনামযুক্ত কথোপকথন|গ্রুপ চ্যাট)\s+/i, '');
-          s = s.replace(/\s*[-_]?\s*(?:এর সাথে কথোপকথন|এর সাথে চ্যাট|শিরোনামযুক্ত কথোপকথন)$/i, '');
-          s = s.replace(/\s+(?:active\s+(?:now|\d+\w*\s+ago|yesterday|today)|typing\.*|muted|online|last seen\b.*)$/i, '');
-          s = s.replace(/^["'“”«»]+|["'“”«»]+$/g, '').trim();
-          return s;
-        }
+    const ready = await ensureContentScriptReady(tabId);
+    if (!ready) return { hasOpenChat: false, chatName: '', detectedMyName: '' };
 
-        function isPinnedBanner(el) {
-          if (!el || !(el instanceof Element)) return false;
-          return !!el.closest('[aria-label*="pinned" i], [data-testid*="pinned" i], [class*="pinned" i]') ||
-            /^(pinned message|পিন করা মেসেজ)/i.test((el.innerText || el.textContent || '').trim());
-        }
-
-        if (plat === 'WhatsApp') {
-          const main = document.querySelector('#main');
-          const hasOpenChat = !!main;
-
-          function isValidWA(str) {
-            if (!str || typeof str !== 'string') return false;
-            const s = str.trim();
-            if (!s) return false;
-            const bad = [
-              /\blast seen\b/i, /^online$/i, /^typing\b/i, /^recording audio\b/i,
-              /^click here for (contact|group) info/i, /\btoday at\b/i, /\byesterday at\b/i,
-              /\b\d{1,2}:\d{2}\s*(am|pm)\b/i, /^mute notifications/i
-            ];
-            return !bad.some(rx => rx.test(s));
-          }
-
-          let chatName = '';
-          const selectors = [
-            '#main header [data-testid="conversation-info-header-chat-title"] span[title]',
-            '#main header [data-testid="conversation-info-header-chat-title"] span',
-            '#main header [data-testid="conversation-info-header-chat-title"]',
-            '#main header div[role="button"] > div:first-child span[title]',
-            '#main header div[role="button"] > div:first-child span[dir="auto"]',
-            '#main header h2 span[title]',
-            '#main header h2 span[dir="auto"]',
-            '#main header h2'
-          ];
-
-          for (const sel of selectors) {
-            const el = document.querySelector(sel);
-            if (el) {
-              const val = universalSanitize(el.getAttribute('title') || el.innerText || el.textContent || '');
-              if (val && isValidWA(val)) { chatName = val; break; }
-            }
-          }
-
-          if (!chatName && main) {
-            const header = main.querySelector('header');
-            if (header) {
-              const statusBox = header.querySelector('[data-testid="conversation-info-header-chat-status"]');
-              const spans = header.querySelectorAll('span[title], span[dir="auto"]');
-              for (const sp of spans) {
-                if (statusBox && statusBox.contains(sp)) continue;
-                const val = universalSanitize(sp.getAttribute('title') || sp.innerText || sp.textContent || '');
-                if (val && isValidWA(val)) { chatName = val; break; }
-              }
-            }
-          }
-
-          if (!chatName) {
-            const activeItem = document.querySelector('#pane-side [aria-selected="true"], #pane-side [class*="active"], #pane-side [class*="selected"]');
-            if (activeItem) {
-              const spans = activeItem.querySelectorAll('span[title], span[dir="auto"]');
-              for (const sp of spans) {
-                const val = universalSanitize(sp.getAttribute('title') || sp.innerText || sp.textContent || '');
-                if (val && isValidWA(val)) { chatName = val; break; }
-              }
-            }
-          }
-
-          return { hasOpenChat, chatName: chatName || (hasOpenChat ? 'Active Chat' : '') };
-        } else {
-          // Messenger
-          const main = document.querySelector('div[role="main"]');
-          const hasOpenChat = !!(main && (main.querySelector('[role="row"], [role="gridcell"], div[dir="auto"]') || main.querySelector('header')));
-
-          function isValidMsgr(str) {
-            if (!str || typeof str !== 'string') return false;
-            const s = str.trim();
-            if (!s || s.length < 2) return false;
-            const bad = [
-              /\bactive\s+(now|\d+\w*\s+ago)\b/i, /\bactive\s+yesterday\b/i,
-              /\bend-to-end encrypted\b/i, /\bjoined messenger\b/i,
-              /\boptions\b/i, /\bconversation information\b/i, /^messenger$/i,
-              /^pinned message/i, /^পিন করা মেসেজ/i
-            ];
-            return !bad.some(rx => rx.test(s));
-          }
-
-          let chatName = '';
-          const headers = [
-            'div[role="main"] header h1',
-            'div[role="main"] header h2',
-            'div[role="main"] header span[role="heading"]',
-            'div[role="main"] header div[dir="auto"]',
-            'div[role="main"] header span[dir="auto"]',
-            'div[role="main"] h1',
-            'div[role="main"] h2',
-            'div[data-pagelet*="Header"] h1',
-            'div[data-pagelet*="Header"] h2',
-            'div[data-pagelet*="Header"] span[dir="auto"]'
-          ];
-
-          for (const sel of headers) {
-            const el = document.querySelector(sel);
-            if (el && !isPinnedBanner(el)) {
-              const val = universalSanitize(el.innerText || el.textContent || '');
-              if (val && isValidMsgr(val)) { chatName = val; break; }
-            }
-          }
-
-          if (!chatName && main) {
-            const header = main.querySelector('header') || main;
-            const candidates = header.querySelectorAll('h1, h2, span[role="heading"], span[dir="auto"], div[dir="auto"]');
-            for (const c of candidates) {
-              if (isPinnedBanner(c)) continue;
-              const val = universalSanitize(c.innerText || c.textContent || '');
-              if (val && isValidMsgr(val) && val.length < 70) { chatName = val; break; }
-            }
-          }
-
-          if (!chatName) {
-            const activeNav = document.querySelector('div[role="navigation"] [aria-selected="true"], div[role="navigation"] [aria-current="page"]');
-            if (activeNav) {
-              const spans = activeNav.querySelectorAll('span[dir="auto"]');
-              for (const sp of spans) {
-                const val = universalSanitize(sp.innerText || sp.textContent || '');
-                if (val && isValidMsgr(val)) { chatName = val; break; }
-              }
-            }
-          }
-
-          return { hasOpenChat, chatName: chatName || (hasOpenChat ? 'Messenger chat' : '') };
-        }
-      }
-    });
-
-    const res = results?.[0]?.result || { hasOpenChat: false, chatName: '' };
+    const resp = await chrome.tabs.sendMessage(tabId, { type: 'GET_CHAT_INFO' });
+    const hasOpenChat = Boolean(resp?.hasOpenChat);
     return {
-      hasOpenChat: res.hasOpenChat,
-      chatName: sanitizeChatName(res.chatName, res.hasOpenChat ? 'Chat' : '')
+      hasOpenChat,
+      chatName: sanitizeChatName(resp?.chatName || '', hasOpenChat ? 'Chat' : ''),
+      detectedMyName: resp?.detectedMyName || ''
     };
   } catch (_) {
-    return { hasOpenChat: false, chatName: '' };
+    return { hasOpenChat: false, chatName: '', detectedMyName: '' };
   }
 }
 
@@ -883,7 +805,7 @@ async function init() {
     }
 
     // Ready to scan!
-    setState(AppState.READY, { chatName });
+    setState(AppState.READY, { chatName, detectedMyName: info.detectedMyName });
 
     // Check content script readiness and version handshake (prompts reload if outdated)
     await verifyContentScriptVersion(currentTab.id).catch(() => { });
@@ -1219,7 +1141,8 @@ async function beginLoadHistory({ isLoadMore = false } = {}) {
 
     const result = await chrome.tabs.sendMessage(currentTab.id, {
       type: 'LOAD_HISTORY',
-      expectedVersion: getExtensionVersion()
+      expectedVersion: getExtensionVersion(),
+      options: { debug: debugModeEnabled }
     });
     stopLoadingTimers();
 
@@ -1377,7 +1300,7 @@ async function beginReadingPhase() {
     const result = await chrome.tabs.sendMessage(currentTab.id, {
       type: 'START_READING',
       expectedVersion: getExtensionVersion(),
-      options: { myNameOverride, thoroughVerify: thoroughScanEnabled }
+      options: { myNameOverride, thoroughVerify: thoroughScanEnabled, debug: debugModeEnabled }
     });
 
     if (result?.versionMismatch) {
@@ -1470,6 +1393,7 @@ async function runVerifyNow(hooks = {}) {
           gapEvents: aud.gapEvents || [],
           pass1DurationMs: aud.pass1DurationMs || 0,
           myNameOverride,
+          debug: debugModeEnabled,
           pass1Audit: {
             ...aud,
             uniqueRowsSeen: aud.uniqueRowsSeen ?? aud.candidateRowsSeen ?? cachedMessages.length,
@@ -1796,8 +1720,8 @@ function renderCompleteDashboard(options = undefined, hooks = {}) {
       const endFmt = dEnd.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
       if ($('card-date-range')) $('card-date-range').textContent = `${startFmt} - ${endFmt}`;
 
-      if ($('exp-from-date')) $('exp-from-date').value = dStart.toISOString().slice(0, 10);
-      if ($('exp-to-date')) $('exp-to-date').value = dEnd.toISOString().slice(0, 10);
+      if ($('exp-from-date')) $('exp-from-date').value = formatLocalDateInput(dStart);
+      if ($('exp-to-date')) $('exp-to-date').value = formatLocalDateInput(dEnd);
     } else {
       if ($('card-days-span')) $('card-days-span').textContent = 'Active';
       if ($('card-date-range')) $('card-date-range').textContent = 'Recent';
@@ -2422,8 +2346,9 @@ async function applyInMemoryDirectionUpdate({ swap = false, meSide = null, myNam
       if (cachedStats.integrity.direction) {
         cachedStats.integrity.direction.lowConfidence = false;
         cachedStats.integrity.direction.confirmedByUser = true;
-        cachedStats.integrity.direction.meCount = conf.meCount;
-        cachedStats.integrity.direction.themCount = conf.themCount;
+        cachedStats.integrity.direction.meCount = conf.me;
+        cachedStats.integrity.direction.themCount = conf.contact;
+        cachedStats.integrity.direction.counts = { me: conf.me, contact: conf.contact };
       }
       if (cachedStats.integrity.sanityCheck) {
         cachedStats.integrity.sanityCheck.warnings = warnings;
@@ -2459,6 +2384,45 @@ async function applyInMemoryDirectionUpdate({ swap = false, meSide = null, myNam
   renderCompleteDashboard();
 }
 
+const MODAL_FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const modalFocusState = new WeakMap();
+
+function trapModalFocus(backdropEl) {
+  if (!backdropEl || typeof document === 'undefined') return;
+  if (modalFocusState.has(backdropEl)) return;
+  const previouslyFocused = document.activeElement || null;
+  const onKeydown = (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(backdropEl.querySelectorAll?.(MODAL_FOCUSABLE_SELECTOR) || [])
+      .filter(el => el && !el.classList?.contains('hidden') && el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !backdropEl.contains?.(document.activeElement)) {
+        e.preventDefault();
+        last.focus?.();
+      }
+    } else if (document.activeElement === last || !backdropEl.contains?.(document.activeElement)) {
+      e.preventDefault();
+      first.focus?.();
+    }
+  };
+  modalFocusState.set(backdropEl, { previouslyFocused, onKeydown });
+  backdropEl.addEventListener?.('keydown', onKeydown);
+}
+
+function releaseModalFocus(backdropEl) {
+  if (!backdropEl) return;
+  const state = modalFocusState.get(backdropEl);
+  if (!state) return;
+  backdropEl.removeEventListener?.('keydown', state.onKeydown);
+  modalFocusState.delete(backdropEl);
+  if (state.previouslyFocused && typeof state.previouslyFocused.focus === 'function') {
+    try { state.previouslyFocused.focus(); } catch (_) { }
+  }
+}
+
 function openConfirmDirectionDialog() {
   const backdrop = $('direction-backdrop');
   if (!backdrop || !cachedMessages) return;
@@ -2485,11 +2449,14 @@ function openConfirmDirectionDialog() {
   renderSamples($('dir-samples-right'), samples.right);
 
   backdrop.classList.add('open');
+  trapModalFocus(backdrop);
   $('btn-right-is-me')?.focus();
 }
 
 function closeConfirmDirectionDialog() {
-  $('direction-backdrop')?.classList.remove('open');
+  const backdrop = $('direction-backdrop');
+  backdrop?.classList.remove('open');
+  releaseModalFocus(backdrop);
 }
 
 // ─── Recent Delta Calculation ─────────────────────────────────────────────────
@@ -2558,6 +2525,28 @@ function populateExportControls() {
       renameList.appendChild(row);
     }
   }
+
+  const filterList = $('exp-participant-filter-list');
+  if (filterList && cachedStats?.senderCounts) {
+    filterList.innerHTML = '';
+    for (const name of Object.keys(cachedStats.senderCounts)) {
+      if (!name || name === 'System') continue;
+      const lbl = document.createElement('label');
+      lbl.style.cssText = 'display:flex; align-items:center; gap:6px; font-size:11px; cursor:pointer;';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.className = 'exp-participant-filter-chk';
+      cb.dataset.participantName = name;
+      cb.addEventListener('change', renderExportPreview);
+      const text = document.createElement('span');
+      text.textContent = name;
+      text.style.cssText = 'flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+      lbl.appendChild(cb);
+      lbl.appendChild(text);
+      filterList.appendChild(lbl);
+    }
+  }
 }
 
 function resetGroupBySenderToggle({ refreshPreview = false } = {}) {
@@ -2622,9 +2611,61 @@ async function migrateGroupBySenderSetting() {
   }
 }
 
+const EXPORT_PREF_ELEMENT_MAP = Object.freeze({
+  layout: 'exp-layout',
+  colorMode: 'exp-color-mode',
+  dateFormat: 'exp-date-format',
+  timeFormat: 'exp-time-format',
+  pageSize: 'exp-page-size',
+  fontSize: 'exp-font-size',
+  includeSummary: 'exp-summary',
+  includeTimestamps: 'exp-timestamps',
+  showReactions: 'exp-reactions',
+  showMediaLabels: 'exp-media-labels',
+  showSystemMessages: 'exp-system-messages',
+  hideQuotedReplies: 'exp-hide-quotes'
+});
+
+const EXPORT_PREF_BOOL_KEYS = new Set([
+  'includeSummary',
+  'includeTimestamps',
+  'showReactions',
+  'showMediaLabels',
+  'showSystemMessages',
+  'hideQuotedReplies'
+]);
+
+function applyExportPrefs(savedPrefs) {
+  if (!savedPrefs || typeof savedPrefs !== 'object') return;
+  for (const [key, elId] of Object.entries(EXPORT_PREF_ELEMENT_MAP)) {
+    if (!Object.prototype.hasOwnProperty.call(savedPrefs, key)) continue;
+    const el = $(elId);
+    if (!el) continue;
+    if (EXPORT_PREF_BOOL_KEYS.has(key)) {
+      el.checked = Boolean(savedPrefs[key]);
+    } else if (typeof savedPrefs[key] === 'string' && savedPrefs[key]) {
+      el.value = savedPrefs[key];
+    }
+  }
+  resetGroupBySenderToggle();
+}
+
+function saveExportPrefs() {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+  const prefs = {};
+  for (const [key, elId] of Object.entries(EXPORT_PREF_ELEMENT_MAP)) {
+    const el = $(elId);
+    if (!el) continue;
+    prefs[key] = EXPORT_PREF_BOOL_KEYS.has(key) ? Boolean(el.checked) : el.value;
+  }
+  // Never persist groupBySender — it always resets to OFF by default
+  chrome.storage.local.set({ chatflow_export_prefs: prefs }).catch(() => { });
+}
+
 function getExportOptions(overrides = {}) {
   const isCustom = $('seg-filter')?.classList?.contains('active');
   const renameMap = {};
+  let includeSenders = null;
   if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('.exp-rename-input').forEach(inp => {
       const orig = inp.dataset?.origName;
@@ -2633,6 +2674,16 @@ function getExportOptions(overrides = {}) {
         renameMap[orig] = val;
       }
     });
+    const filterBoxes = Array.from(document.querySelectorAll('.exp-participant-filter-chk') || []);
+    if (filterBoxes.length > 0) {
+      const checkedNames = filterBoxes
+        .filter(cb => cb.checked)
+        .map(cb => cb.dataset?.participantName)
+        .filter(Boolean);
+      if (checkedNames.length < filterBoxes.length) {
+        includeSenders = checkedNames;
+      }
+    }
   }
 
   const chatName = cachedStats?.chatName || 'Conversation';
@@ -2651,6 +2702,7 @@ function getExportOptions(overrides = {}) {
     myName: typedMyName,
     detectedMyName: validDetected,
     renameMap,
+    includeSenders,
     includeSummary: $('exp-summary')?.checked ?? true,
     includeTimestamps: $('exp-timestamps')?.checked ?? true,
     groupBySender: Boolean($('exp-group-sender')?.checked === true),
@@ -2711,6 +2763,58 @@ function renderExportPreview(optionsOverride = undefined) {
         sys.style.cssText = 'text-align:center; font-style:italic; font-size:10px; color:var(--text-muted); margin:4px 0;';
         sys.textContent = block.items[0]?.msg?.text || '';
         box.appendChild(sys);
+        continue;
+      }
+
+      if (options.layout === 'plain') {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'margin-bottom:4px; font-family:Consolas, ui-monospace, SFMono-Regular, Menlo, monospace; font-size:9.5px; line-height:1.45;';
+        for (const item of block.items) {
+          const { msg } = item;
+          const isLike = msg.type === 'like';
+          const isMedia = !isLike && msg.type && msg.type !== 'text' && msg.type !== 'deleted';
+          if (isMedia && !options.showMediaLabels) continue;
+
+          if (!options.hideQuotedReplies && msg.replyTo && typeof msg.replyTo === 'object') {
+            const parts = formatReplyQuoteParts(msg.replyTo, msg, {
+              myName: resolvedMyName,
+              chatName: options.chatName,
+              isGroup,
+              colorMode: options.colorMode,
+              colorBySender
+            });
+            if (parts && (parts.headerText || parts.bodyText)) {
+              const qLine = document.createElement('div');
+              qLine.style.cssText = 'color:var(--text-muted); padding-left:10px;';
+              qLine.textContent = `> ${[parts.headerText, parts.bodyText].filter(Boolean).join(': ')}`;
+              wrap.appendChild(qLine);
+            }
+          }
+
+          const line = document.createElement('div');
+          const prefixParts = [];
+          if (options.includeTimestamps && (msg.timestamp || block.firstTimestamp)) {
+            prefixParts.push(`[${formatExportTime(msg.timestamp || block.firstTimestamp, options.timeFormat, msg.timestampApproximate, options.platform)}]`);
+          }
+          prefixParts.push(`${block.sender}:`);
+          const bodyText = msg.type === 'deleted'
+            ? 'This message was deleted'
+            : (isLike
+              ? `${msg.text || '👍'}${options.showMediaLabels ? ' Like' : ''}${msg.isEdited ? ' (edited)' : ''}`
+              : (isMedia ? formatMediaChip(msg) : (msg.text || '')) + (msg.isEdited ? ' (edited)' : ''));
+          line.textContent = `${prefixParts.join(' ')} ${bodyText}`;
+          if (msg.type === 'deleted' || isMedia) line.style.color = 'var(--text-muted)';
+          wrap.appendChild(line);
+
+          const rxList = cleanReactionsList(toList(msg.reactions), { myName: resolvedMyName });
+          if (options.showReactions && rxList.length) {
+            const rx = document.createElement('div');
+            rx.style.cssText = 'font-size:9px; color:var(--text-muted); padding-left:10px;';
+            rx.textContent = `Reactions: ${rxList.join(' ')}`;
+            wrap.appendChild(rx);
+          }
+        }
+        box.appendChild(wrap);
         continue;
       }
 
@@ -2843,8 +2947,15 @@ async function handleExportDocx(skipConfidencePrompt = false) {
   }
 }
 
-function handleExportPdf() {
+function handleExportPdf(skipConfidencePrompt = false) {
   if (!cachedMessages) return;
+
+  if (!skipConfidencePrompt && cachedStats?.integrity?.direction?.lowConfidence) {
+    pendingExportAction = 'pdf';
+    openConfirmDirectionDialog();
+    return;
+  }
+
   try {
     const options = getExportOptions();
     exportPdf(cachedMessages, cachedStats, options);
@@ -2873,6 +2984,50 @@ function handleExportTxt(skipConfidencePrompt = false) {
     showToast('Saved to Downloads');
   } catch (err) {
     recordStepError('export_txt', err);
+    showToast(`Export error: ${err.message}`);
+  } finally {
+    resetGroupBySenderToggle({ refreshPreview: true });
+  }
+}
+
+function handleExportMarkdown(skipConfidencePrompt = false) {
+  if (!cachedMessages) return;
+
+  if (!skipConfidencePrompt && cachedStats?.integrity?.direction?.lowConfidence) {
+    pendingExportAction = 'md';
+    openConfirmDirectionDialog();
+    return;
+  }
+
+  try {
+    const options = getExportOptions();
+    const content = buildMarkdownContent(cachedMessages, cachedStats, options);
+    downloadMarkdown(content, cachedStats?.chatName || 'Conversation', cachedStats?.platform || currentPlatform);
+    showToast('Saved to Downloads');
+  } catch (err) {
+    recordStepError('export_md', err);
+    showToast(`Export error: ${err.message}`);
+  } finally {
+    resetGroupBySenderToggle({ refreshPreview: true });
+  }
+}
+
+function handleExportJson(skipConfidencePrompt = false) {
+  if (!cachedMessages) return;
+
+  if (!skipConfidencePrompt && cachedStats?.integrity?.direction?.lowConfidence) {
+    pendingExportAction = 'json';
+    openConfirmDirectionDialog();
+    return;
+  }
+
+  try {
+    const options = getExportOptions();
+    const content = buildJsonContent(cachedMessages, cachedStats, options);
+    downloadJson(content, cachedStats?.chatName || 'Conversation', cachedStats?.platform || currentPlatform);
+    showToast('Saved to Downloads');
+  } catch (err) {
+    recordStepError('export_json', err);
     showToast(`Export error: ${err.message}`);
   } finally {
     resetGroupBySenderToggle({ refreshPreview: true });
@@ -3009,6 +3164,14 @@ async function handleReportProblem() {
 
 function applyI18n() {
   if (typeof chrome === 'undefined' || !chrome.i18n?.getMessage) return;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    const dir = chrome.i18n.getMessage('@@bidi_dir') || 'ltr';
+    document.documentElement.dir = dir;
+    const uiLang = typeof chrome.i18n.getUILanguage === 'function'
+      ? chrome.i18n.getUILanguage()
+      : 'en';
+    document.documentElement.lang = uiLang || 'en';
+  }
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     const msg = chrome.i18n.getMessage(key);
@@ -3049,6 +3212,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
 
 function handleChatChanged({ chatName }) {
   const currentView = document.querySelector('main > section:not(.hidden)');
+  if (currentView?.id === 'tab-settings') return;
   // Never interrupt an active loading/reading/preparing step, but in passive "ready" state reset cleanly
   if (currentView?.id === 'state-scanning' && currentScanPhase !== 'ready') return;
 
@@ -3190,7 +3354,7 @@ function startChatObserver() {
     const currentView = document.querySelector('main > section:not(.hidden)');
     const stateId = currentView?.id;
 
-    if (stateId === 'state-scanning') return;
+    if (stateId !== 'state-select-chat' && stateId !== 'state-not-supported') return;
 
     const tab = await findSupportedTab();
     if (!tab) {
@@ -3200,22 +3364,13 @@ function startChatObserver() {
 
     currentTab = tab;
     const plat = getPlatformFromUrl(tab.url);
-    setPlatformTheme(plat);
+    setPlatformTheme(plat, tab.id);
     const info = await getChatInfoFromPage(currentTab.id, plat);
 
-    if (!info.hasOpenChat) {
-      if (stateId !== 'state-select-chat' && stateId !== 'state-complete') {
-        init();
-      }
-      return;
-    }
-
-    const currentTitle = $('top-chat-title')?.textContent;
-    const cleanInfoName = sanitizeChatName(info.chatName);
-    if (cleanInfoName && cleanInfoName !== currentTitle && cleanInfoName !== 'Detecting chat...') {
+    if (info.hasOpenChat) {
       init();
     }
-  }, 2200);
+  }, 3000);
 }
 
 // ─── Event Wiring ─────────────────────────────────────────────────────────────
@@ -3247,8 +3402,8 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     $('btn-copy-error-details')?.addEventListener('click', () => copyErrorDetails());
     $('btn-copy-substep-error')?.addEventListener('click', () => copyErrorDetails());
 
-    // Theme, Auto-Start, Thorough Scan, and Tip preferences initialization
-    chrome.storage.local.get(['chatflow_theme', 'chatflow_auto_start', 'chatflow_thorough_scan', 'chatflow_hide_ready_tip', 'chatflow_my_name', 'chatflow_my_name_by_platform'], (res) => {
+    // Theme, Auto-Start, Thorough Scan, Debug, Export, and Tip preferences initialization
+    chrome.storage.local.get(['chatflow_theme', 'chatflow_auto_start', 'chatflow_thorough_scan', 'chatflow_debug', 'chatflow_hide_ready_tip', 'chatflow_my_name', 'chatflow_my_name_by_platform', 'chatflow_export_prefs'], (res) => {
       const theme = res?.chatflow_theme || 'dark';
       applyTheme(theme);
 
@@ -3260,7 +3415,14 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       const thoroughToggle = $('setting-thorough-scan');
       if (thoroughToggle) thoroughToggle.checked = thoroughScanEnabled;
 
+      debugModeEnabled = Boolean(res?.chatflow_debug);
+      const dbgToggle = $('setting-debug-mode');
+      if (dbgToggle) dbgToggle.checked = debugModeEnabled;
+
       hideReadyTip = !!res?.chatflow_hide_ready_tip;
+
+      applyExportPrefs(res?.chatflow_export_prefs);
+      resetGroupBySenderToggle();
 
       if (res?.chatflow_my_name_by_platform && typeof res.chatflow_my_name_by_platform === 'object') {
         cachedMyNameByPlatform = { ...res.chatflow_my_name_by_platform };
@@ -3283,6 +3445,9 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         else localStorage.removeItem('chatflow_my_name');
       } catch (_) { }
       syncMyNameInputs(initialName);
+      if (Array.isArray(cachedMessages) && cachedMessages.length > 0) {
+        renderExportPreview();
+      }
     });
 
     $('theme-dark-btn')?.addEventListener('click', () => applyTheme('dark'));
@@ -3293,6 +3458,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     $('nav-btn-participants')?.addEventListener('click', () => switchTab('participants'));
     $('nav-btn-export')?.addEventListener('click', () => switchTab('export'));
     $('nav-btn-settings')?.addEventListener('click', () => switchTab('settings'));
+    $('btn-settings-back')?.addEventListener('click', () => switchTab('overview'));
 
     // Top Bar Refresh: Clears cached session data and immediately triggers a fresh rescan
     $('top-btn-refresh')?.addEventListener('click', handleTopRefresh);
@@ -3325,7 +3491,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         }
 
         currentPlatform = plat;
-        setPlatformTheme(plat);
+        setPlatformTheme(plat, currentTab.id);
 
         const info = await getChatInfoFromPage(currentTab.id, plat);
         if (!info.hasOpenChat) {
@@ -3334,7 +3500,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
           return;
         }
 
-        setState(AppState.READY, { chatName: info.chatName });
+        setState(AppState.READY, { chatName: info.chatName, detectedMyName: info.detectedMyName });
         await startScan();
       } catch (err) {
         showToast(`Refresh error: ${err.message}`);
@@ -3343,13 +3509,17 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       }
     }
 
-    // Debug Logging Toggle
+    // Debug Logging Toggle (synced to chrome.storage.local and active content script)
     const debugToggle = $('setting-debug-mode');
     if (debugToggle) {
-      try { debugToggle.checked = localStorage.getItem('chatflow_debug') === 'true'; } catch (_) { }
       debugToggle.addEventListener('change', () => {
-        try { localStorage.setItem('chatflow_debug', debugToggle.checked ? 'true' : 'false'); } catch (_) { }
-        showToast(debugToggle.checked ? 'Debug logging enabled' : 'Debug logging disabled');
+        debugModeEnabled = Boolean(debugToggle.checked);
+        try { localStorage.setItem('chatflow_debug', debugModeEnabled ? 'true' : 'false'); } catch (_) { }
+        chrome.storage.local.set({ chatflow_debug: debugModeEnabled }).catch(() => { });
+        if (currentTab?.id) {
+          chrome.tabs.sendMessage(currentTab.id, { type: 'SET_DEBUG', enabled: debugModeEnabled }).catch(() => { });
+        }
+        showToast(debugModeEnabled ? 'Debug logging enabled' : 'Debug logging disabled');
       });
     }
 
@@ -3456,7 +3626,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
     // Platform Launch Buttons
     $('btn-open-wa')?.addEventListener('click', async () => {
-      const waTabs = await chrome.tabs.query({ url: '*://web.whatsapp.com/*' });
+      const waTabs = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
       if (waTabs.length > 0) {
         await chrome.tabs.update(waTabs[0].id, { active: true });
         if (waTabs[0].windowId) await chrome.windows.update(waTabs[0].windowId, { focused: true });
@@ -3467,7 +3637,9 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     });
 
     $('btn-open-msgr')?.addEventListener('click', async () => {
-      const msgrTabs = await chrome.tabs.query({ url: ['*://www.messenger.com/*', '*://www.facebook.com/messages/*'] });
+      const msgrTabs = await chrome.tabs.query({
+        url: ['https://www.messenger.com/*', 'https://www.facebook.com/messages/*', 'https://www.facebook.com/messages']
+      });
       if (msgrTabs.length > 0) {
         await chrome.tabs.update(msgrTabs[0].id, { active: true });
         if (msgrTabs[0].windowId) await chrome.windows.update(msgrTabs[0].windowId, { focused: true });
@@ -3638,9 +3810,18 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       if (pendingExportAction === 'docx') {
         pendingExportAction = null;
         await handleExportDocx(true);
+      } else if (pendingExportAction === 'pdf') {
+        pendingExportAction = null;
+        handleExportPdf(true);
       } else if (pendingExportAction === 'txt') {
         pendingExportAction = null;
         handleExportTxt(true);
+      } else if (pendingExportAction === 'md') {
+        pendingExportAction = null;
+        handleExportMarkdown(true);
+      } else if (pendingExportAction === 'json') {
+        pendingExportAction = null;
+        handleExportJson(true);
       }
     };
     $('btn-left-is-me')?.addEventListener('click', () => onSideConfirmed('left'));
@@ -3666,12 +3847,14 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       segAll.classList.add('active');
       segFilter.classList.remove('active');
       if (dateBox) dateBox.style.display = 'none';
+      renderExportPreview();
     });
 
     segFilter?.addEventListener('click', () => {
       segFilter.classList.add('active');
       segAll.classList.remove('active');
       if (dateBox) dateBox.style.display = 'flex';
+      renderExportPreview();
     });
     $('btn-cc-verify-now')?.addEventListener('click', () => {
       runVerifyNow();
@@ -3679,8 +3862,10 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 
     // Export Buttons & Live Preview Listeners
     $('btn-export-docx')?.addEventListener('click', () => handleExportDocx(false));
-    $('btn-export-pdf')?.addEventListener('click', handleExportPdf);
+    $('btn-export-pdf')?.addEventListener('click', () => handleExportPdf(false));
     $('btn-export-txt')?.addEventListener('click', () => handleExportTxt(false));
+    $('btn-export-md')?.addEventListener('click', () => handleExportMarkdown(false));
+    $('btn-export-json')?.addEventListener('click', () => handleExportJson(false));
     $('btn-report-problem')?.addEventListener('click', handleReportProblem);
     $('btn-copy-debug-report')?.addEventListener('click', () => {
       const inc = !!($('chk-include-sample-text')?.checked);
@@ -3698,8 +3883,14 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
       'exp-media-labels', 'exp-system-messages', 'exp-hide-quotes',
       'exp-from-date', 'exp-to-date'
     ];
+    const persistedExportControlIds = new Set(Object.values(EXPORT_PREF_ELEMENT_MAP));
     for (const id of previewControlIds) {
-      $(id)?.addEventListener('change', renderExportPreview);
+      $(id)?.addEventListener('change', () => {
+        if (persistedExportControlIds.has(id)) {
+          saveExportPrefs();
+        }
+        renderExportPreview();
+      });
       $(id)?.addEventListener('input', renderExportPreview);
     }
 
@@ -3744,8 +3935,17 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     // Clear Data Popover (Rail bottom & Settings tab)
     const popover = $('popover-backdrop');
 
-    const openClearPopover = () => popover?.classList.add('open');
-    const closeClearPopover = () => popover?.classList.remove('open');
+    const openClearPopover = () => {
+      if (!popover) return;
+      popover.classList.add('open');
+      trapModalFocus(popover);
+      $('popover-cancel')?.focus();
+    };
+    const closeClearPopover = () => {
+      if (!popover) return;
+      popover.classList.remove('open');
+      releaseModalFocus(popover);
+    };
 
     $('rail-btn-clear')?.addEventListener('click', openClearPopover);
     $('btn-settings-clear')?.addEventListener('click', openClearPopover);
@@ -3819,21 +4019,30 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     // Chrome Tabs Change Listeners: instant theme and platform synchronization
     if (chrome.tabs?.onActivated) {
       chrome.tabs.onActivated.addListener(async (activeInfo) => {
+        if (currentScanPhase !== 'idle') return;
         try {
           const tab = await chrome.tabs.get(activeInfo.tabId);
           const plat = getPlatformFromUrl(tab?.url);
-          setPlatformTheme(plat);
+          if (cachedMessages && cachedMessages.length > 0 && !plat) {
+            return;
+          }
+          if (currentTab?.id === activeInfo.tabId && cachedMessages && cachedMessages.length > 0) {
+            return;
+          }
+          setPlatformTheme(plat, activeInfo.tabId);
         } catch (_) { }
         init();
       });
     }
     if (chrome.tabs?.onUpdated) {
       chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+        if (currentScanPhase !== 'idle') return;
+        if (currentTab?.id !== tabId) return;
         if (changeInfo.url) {
           const plat = getPlatformFromUrl(changeInfo.url);
-          setPlatformTheme(plat);
+          setPlatformTheme(plat, tabId);
         }
-        if ((changeInfo.status === 'complete' || changeInfo.url) && currentTab?.id === tabId) {
+        if (changeInfo.status === 'complete' || changeInfo.url) {
           init();
         }
       });
@@ -3883,6 +4092,8 @@ export {
   handleExportDocx,
   handleExportPdf,
   handleExportTxt,
+  handleExportMarkdown,
+  handleExportJson,
   resetGroupBySenderToggle,
   migrateGroupBySenderSetting,
   recordStepError,

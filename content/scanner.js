@@ -676,7 +676,10 @@ export class ScanSession extends ScanController {
    * Loads as much history as possible, then enters "ready". Never starts Phase 2.
    * @returns {Promise<{beginningReached:boolean, reason:string, oldestDate:string|null, stalled:boolean}>}
    */
-  async loadHistory() {
+  async loadHistory(options = {}) {
+    if (typeof options?.debug === 'boolean' && typeof window !== 'undefined') {
+      try { window.__CHATFLOW_DEBUG__ = options.debug; } catch (_) { }
+    }
     this._init();
     this._check();
     this.stopWatching();
@@ -835,6 +838,9 @@ export class ScanSession extends ScanController {
    * @param {{myNameOverride?:string}} [options]
    */
   async startReading(options = {}) {
+    if (typeof options?.debug === 'boolean' && typeof window !== 'undefined') {
+      try { window.__CHATFLOW_DEBUG__ = options.debug; } catch (_) { }
+    }
     this._init();
     this._check();
     if (this.state === 'loading') throw new Error('Still loading history. Stop loading first.');
@@ -1174,6 +1180,9 @@ export class ScanSession extends ScanController {
    * @returns {Promise<Object>} Updated finalized scan payload
    */
   async runOnDemandVerification({ masterList = [], scanMeta = {} } = {}) {
+    if (typeof scanMeta?.debug === 'boolean' && typeof window !== 'undefined') {
+      try { window.__CHATFLOW_DEBUG__ = scanMeta.debug; } catch (_) { }
+    }
     this._init();
     this._check();
     this.finalized = false;

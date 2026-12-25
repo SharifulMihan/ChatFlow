@@ -12,17 +12,15 @@
     "128": "icons/icon128.png"
   },
   "permissions": [
-    "tabs",
     "storage",
     "sidePanel",
-    "activeTab",
-    "scripting",
-    "downloads"
+    "scripting"
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://www.messenger.com/*",
-    "https://www.facebook.com/*"
+    "https://www.facebook.com/messages/*",
+    "https://www.facebook.com/messages"
   ],
   "background": {
     "service_worker": "background/service-worker.js",
@@ -55,22 +53,19 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "lib/vendor/docx.min.js",
         "content/adapters/base.js",
         "content/adapters/whatsapp.js",
         "content/adapters/messenger.js",
         "content/adapters/index.js",
         "content/scanner.js",
         "content/direction.js",
-        "content/selectors.js",
-        "lib/transcript.js",
-        "src/version.js",
-        "CHANGELOG.md"
+        "content/selectors.js"
       ],
       "matches": [
         "https://web.whatsapp.com/*",
         "https://www.messenger.com/*",
-        "https://www.facebook.com/*"
+        "https://www.facebook.com/messages/*",
+        "https://www.facebook.com/messages"
       ]
     }
   ]

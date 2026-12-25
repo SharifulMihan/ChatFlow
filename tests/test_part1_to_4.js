@@ -2,7 +2,7 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
-import { execSync } from 'child_process';
+import { readDocxXml } from './helpers/zip.js';
 
 import {
   sanitizeSenderName,
@@ -248,18 +248,9 @@ await (async () => {
   }, () => {}, docxLib);
 
   const buf = await Packer.toBuffer(doc);
-  const outPath = path.resolve('scratch/sample_export_raj.docx');
-  fs.writeFileSync(outPath, buf);
-  assert.ok(fs.existsSync(outPath) && buf.length > 5000, 'Sample .docx generated');
+  assert.ok(buf.length > 5000, 'Sample .docx generated');
 
-  // Extract document.xml using PowerShell Expand-Archive on a .zip copy
-  const zipPath = path.resolve('scratch/sample_export_raj.zip');
-  const unzipDir = path.resolve('scratch/sample_docx_xml');
-  fs.copyFileSync(outPath, zipPath);
-  if (fs.existsSync(unzipDir)) fs.rmSync(unzipDir, { recursive: true, force: true });
-  execSync(`powershell -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${unzipDir}' -Force"`);
-
-  const docXml = fs.readFileSync(path.join(unzipDir, 'word/document.xml'), 'utf8');
+  const docXml = readDocxXml(buf, 'word/document.xml');
   assert.ok(docXml.includes('w:noProof'), 'document.xml contains w:noProof');
   assert.ok(docXml.includes('w:bidi'), 'document.xml contains w:bidi for Arabic RTL');
   assert.ok(docXml.includes('bn-BD'), 'document.xml contains bn-BD language tag');
@@ -289,7 +280,7 @@ await (async () => {
   assert.ok(pdfHtml.includes('dir="rtl"'), 'PDF HTML marks RTL text');
   assert.ok(pdfHtml.includes('ChatFlow'), 'PDF HTML includes ChatFlow cover');
 
-  console.log(`  ✓ Sample .docx generated & XML verified (${outPath}, ${buf.length} bytes)`);
+  console.log(`  ✓ Sample .docx generated & XML verified in memory (${buf.length} bytes)`);
   passed++;
 })();
 

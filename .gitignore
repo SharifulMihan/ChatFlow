@@ -2,6 +2,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
-scratch/sample_*
-scratch/tmp_*
-
+*.zip
+dist/
+tests/_tmp_*
+scratch/

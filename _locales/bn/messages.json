@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "ট্যাব রিলোড করুন"
+  },
+  "btnClearData": {
+    "message": "ডেটা মুছুন"
+  },
+  "topActiveChat": {
+    "message": "সক্রিয় চ্যাট"
+  },
+  "btnRefresh": {
+    "message": "রিফ্রেশ"
+  },
+  "badgeNew": {
+    "message": "নতুন"
+  },
+  "notSupportedTitle": {
+    "message": "হোয়াটসঅ্যাপ বা মেসেঞ্জার"
+  },
+  "notSupportedDesc": {
+    "message": "স্ক্যান শুরু করতে WhatsApp Web বা Facebook Messenger খুলে যেকোনো কথোপকথন নির্বাচন করুন।"
+  },
+  "btnOpenWa": {
+    "message": "WhatsApp Web খুলুন"
+  },
+  "btnOpenMsgr": {
+    "message": "Messenger খুলুন"
+  },
+  "selectChatTitle": {
+    "message": "একটি কথোপকথন নির্বাচন করুন"
+  },
+  "selectChatDesc": {
+    "message": "বিশ্লেষণ ও এক্সপোর্ট শুরু করতে WhatsApp Web বা Messenger-এ যেকোনো চ্যাটে ক্লিক করুন।"
+  },
+  "readyDesc": {
+    "message": "শুরু থেকে সর্বশেষ মেসেজ পর্যন্ত পড়তে নিচে ক্লিক করুন।"
+  },
+  "yourNameExport": {
+    "message": "এই এক্সপোর্টে আপনার নাম"
+  },
+  "errorTitle": {
+    "message": "স্ক্যান নোটিশ"
+  },
+  "btnTryAgain": {
+    "message": "আবার চেষ্টা করুন"
+  },
+  "btnCopyErrorDetails": {
+    "message": "ত্রুটির বিবরণ কপি করুন"
+  },
+  "incompleteTitle": {
+    "message": "স্ক্যান অসম্পূর্ণ হতে পারে"
+  },
+  "coverageAudit": {
+    "message": "কভারেজ অডিট"
+  },
+  "auditCandidates": {
+    "message": "ক্যান্ডিডেট"
+  },
+  "auditExported": {
+    "message": "এক্সপোর্টকৃত"
+  },
+  "auditNonMsg": {
+    "message": "সেপ / সিস / নয়েজ"
+  },
+  "auditUnrecognized": {
+    "message": "অশনাক্তকৃত"
+  },
+  "auditScrollGaps": {
+    "message": "স্ক্রল গ্যাপ"
+  },
+  "auditVerifyDiffs": {
+    "message": "যাচাই পার্থক্য"
+  },
+  "auditVerification": {
+    "message": "যাচাইকরণ"
+  },
+  "auditPassTimings": {
+    "message": "পাসের সময়"
+  },
+  "btnVerifyNow": {
+    "message": "এখন যাচাই করুন"
+  },
+  "btnCopyDebugReport": {
+    "message": "ডিবাগ রিপোর্ট কপি করুন"
+  },
+  "includeSampleText": {
+    "message": "নমুনা টেক্সট যুক্ত করুন"
+  },
+  "partialBannerTitle": {
+    "message": "শুধুমাত্র লোড হওয়া মেসেজ স্ক্যান করা হয়েছে। পুরানো মেসেজ লোড হয়নি।"
+  },
+  "btnRescanAll": {
+    "message": "সব আবার স্ক্যান করুন"
+  },
+  "senderImbalanceTitle": {
+    "message": "প্রেরক ভারসাম্যহীনতার সতর্কতা"
+  },
+  "checksWarningTitle": {
+    "message": "কিছু যাচাই চালানো যায়নি"
+  },
+  "activeSenders": {
+    "message": "সক্রিয় প্রেরক"
+  },
+  "activityBreakdown": {
+    "message": "কার্যকলাপের বিবরণ"
+  },
+  "colPeriod": {
+    "message": "সময়কাল"
+  },
+  "colMessages": {
+    "message": "মেসেজ"
+  },
+  "colShare": {
+    "message": "অংশ"
+  },
+  "colChange": {
+    "message": "পরিবর্তন"
+  },
+  "messagesByWeekday": {
+    "message": "সপ্তাহের দিন অনুযায়ী মেসেজ"
+  },
+  "segAll": {
+    "message": "সব মেসেজ"
+  },
+  "segFilter": {
+    "message": "তারিখ ফিল্টার"
+  },
+  "startDate": {
+    "message": "শুরুর তারিখ"
+  },
+  "endDate": {
+    "message": "শেষের তারিখ"
+  },
+  "optAutoLocale": {
+    "message": "স্বয়ংক্রিয় (লোকেল)"
+  },
+  "optTime12h": {
+    "message": "১২ ঘণ্টা"
+  },
+  "optTime24h": {
+    "message": "২৪ ঘণ্টা"
+  },
+  "optSizeS": {
+    "message": "ছোট"
+  },
+  "optSizeM": {
+    "message": "মাঝারি"
+  },
+  "optSizeL": {
+    "message": "বড়"
+  },
+  "filterParticipants": {
+    "message": "অংশগ্রহণকারী ফিল্টার করুন"
+  },
+  "toggleSummary": {
+    "message": "সারসংক্ষেপ পৃষ্ঠা যুক্ত করুন"
+  },
+  "toggleTimestamps": {
+    "message": "সময় যুক্ত করুন"
+  },
+  "toggleGroupSender": {
+    "message": "প্রেরক অনুযায়ী মেসেজ গ্রুপ করুন"
+  },
+  "toggleReactions": {
+    "message": "রিঅ্যাকশন দেখান"
+  },
+  "toggleMediaLabels": {
+    "message": "মিডিয়া লেবেল দেখান"
+  },
+  "toggleSystemMessages": {
+    "message": "সিস্টেম মেসেজ দেখান"
+  },
+  "toggleHideQuotes": {
+    "message": "উদ্ধৃত উত্তর লুকান"
+  },
+  "btnDownloadMd": {
+    "message": "Markdown ডাউনলোড (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "JSON ডাউনলোড (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "সেটিংস ও তথ্য"
+  },
+  "btnBack": {
+    "message": "পেছনে"
+  },
+  "settingsTheme": {
+    "message": "থিম"
+  },
+  "themeDark": {
+    "message": "ডার্ক"
+  },
+  "themeLight": {
+    "message": "লাইট"
+  },
+  "settingsVersion": {
+    "message": "এক্সটেনশন সংস্করণ"
+  },
+  "settingsDeveloper": {
+    "message": "ডেভেলপার"
+  },
+  "settingsPrivacy": {
+    "message": "গোপনীয়তা"
+  },
+  "privacyClientSide": {
+    "message": "১০০% ক্লায়েন্ট-সাইড"
+  },
+  "settingsDebugTitle": {
+    "message": "ডিবাগ লগিং"
+  },
+  "settingsDebugNote": {
+    "message": "ধাপ পরিবর্তন ও ডায়াগনস্টিকস লগ করুন"
+  },
+  "settingsThoroughTitle": {
+    "message": "পুঙ্খানুপুঙ্খ স্ক্যান (সর্বদা যাচাই)"
+  },
+  "settingsThoroughNote": {
+    "message": "পাস ১ পরিষ্কার থাকলেও সর্বদা দ্বিতীয় যাচাই পাস চালান।"
+  },
+  "integrityAuditTitle": {
+    "message": "স্ক্যান অখণ্ডতা ও কভারেজ অডিট"
+  },
+  "btnVerifyScan": {
+    "message": "স্ক্যান যাচাই করুন"
+  },
+  "intCandidates": {
+    "message": "দেখা ক্যান্ডিডেট সারি"
+  },
+  "intCaptured": {
+    "message": "সংগৃহীত মেসেজ"
+  },
+  "intSepSysNoise": {
+    "message": "সেপারেটর / সিস্টেম / নয়েজ"
+  },
+  "intUnrecognized": {
+    "message": "অশনাক্তকৃত সারি"
+  },
+  "intOverlap": {
+    "message": "ওভারল্যাপ যাচাই"
+  },
+  "intScrollGaps": {
+    "message": "স্ক্রল গ্যাপ (ওভারল্যাপ নেই)"
+  },
+  "intVerifyDiffs": {
+    "message": "যাচাই পার্থক্য"
+  },
+  "intRejectedSeps": {
+    "message": "বাতিল সেপারেটর"
+  },
+  "intVerifyStatus": {
+    "message": "যাচাইয়ের অবস্থা"
+  },
+  "intPassTimings": {
+    "message": "পাসের সময়"
+  },
+  "btnCopyDebugJson": {
+    "message": "ডিবাগ রিপোর্ট কপি (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "নমুনা টেক্সট যুক্ত করুন (ডিফল্টভাবে বন্ধ)"
+  },
+  "selectorDiagTitle": {
+    "message": "সিলেক্টর ডায়াগনস্টিকস"
+  },
+  "btnRunCheck": {
+    "message": "পরীক্ষা চালান"
+  },
+  "btnClearSessionData": {
+    "message": "সেশন ডেটা মুছুন"
+  },
+  "clearDataTitle": {
+    "message": "ডেটা মুছে ফেলবেন?"
+  },
+  "clearDataDesc": {
+    "message": "এটি মেমরি থেকে বর্তমান স্ক্যান মুছে ফেলবে। আপনার চ্যাট অপরিবর্তিত থাকবে।"
+  },
+  "btnClear": {
+    "message": "মুছুন"
   }
 }

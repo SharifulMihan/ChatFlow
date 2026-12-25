@@ -9,7 +9,6 @@ const DEFAULT_ROOT = path.resolve(__dirname, '..');
 
 const RUNTIME_INCLUDE = [
   'manifest.json',
-  'CHANGELOG.md',
   '_locales',
   'background',
   'content',
@@ -174,6 +173,25 @@ export function getExtensionVersion() {
 `;
 }
 
+function syncPackageLock(rootDir, version) {
+  const lockPath = path.join(rootDir, 'package-lock.json');
+  if (!fs.existsSync(lockPath)) return false;
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  let changed = false;
+  if (lock.version !== version) {
+    lock.version = version;
+    changed = true;
+  }
+  if (lock.packages && lock.packages[''] && lock.packages[''].version !== version) {
+    lock.packages[''].version = version;
+    changed = true;
+  }
+  if (changed) {
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, 'utf8');
+  }
+  return changed;
+}
+
 export function generateVersionModule({ rootDir = DEFAULT_ROOT } = {}) {
   const manifestPath = path.join(rootDir, 'manifest.json');
   const pkgPath = path.join(rootDir, 'package.json');
@@ -198,6 +216,7 @@ export function generateVersionModule({ rootDir = DEFAULT_ROOT } = {}) {
       fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
     }
   }
+  syncPackageLock(rootDir, version);
 
   const changelogText = fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '';
   const { releases } = parseChangelogReleases(changelogText);
@@ -301,6 +320,21 @@ export function validateRepoVersions({ rootDir = DEFAULT_ROOT, fileOverrides = n
     }
   }
 
+  const lockRaw = readText('package-lock.json');
+  if (lockRaw) {
+    try {
+      const lock = JSON.parse(lockRaw);
+      if (lock.version !== version) {
+        errors.push(`package-lock.json version "${lock.version}" does not match manifest.json version "${version}"`);
+      }
+      if (lock.packages?.[''] && lock.packages[''].version !== version) {
+        errors.push(`package-lock.json packages[""].version "${lock.packages[''].version}" does not match manifest.json version "${version}"`);
+      }
+    } catch (err) {
+      errors.push(`package-lock.json invalid JSON: ${err.message}`);
+    }
+  }
+
   const verModRaw = readText('src/version.js');
   if (!verModRaw) {
     errors.push('src/version.js not found (run npm run version:sync)');
@@ -393,6 +427,7 @@ export function bumpRelease({ rootDir = DEFAULT_ROOT, kind = 'patch', dateStr = 
     pkg.version = nextVersion;
     fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
   }
+  syncPackageLock(rootDir, nextVersion);
 
   const readmePath = path.join(rootDir, 'README.md');
   if (fs.existsSync(readmePath)) {
@@ -529,9 +564,13 @@ function collectPackableFiles(rootDir, relPath, out = []) {
       collectPackableFiles(rootDir, path.posix.join(relPath.replace(/\\/g, '/'), entry.name), out);
     }
   } else if (stat.isFile()) {
-    if (/\.map$/i.test(relPath)) return out;
+    const norm = relPath.replace(/\\/g, '/');
+    if (/\.map$/i.test(norm)) return out;
+    if (/^icons\/(?:promo-|screenshot-).*\.png$/i.test(norm)) return out;
+    if (/^icons\/.*\.svg$/i.test(norm)) return out;
+    if (norm === 'sidepanel/sidepanel.css') return out;
     out.push({
-      name: relPath.replace(/\\/g, '/'),
+      name: norm,
       data: fs.readFileSync(full),
       mtime: stat.mtime
     });

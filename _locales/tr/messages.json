@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Sekmeyi yenile"
+  },
+  "btnClearData": {
+    "message": "Verileri temizle"
+  },
+  "topActiveChat": {
+    "message": "Aktif sohbet"
+  },
+  "btnRefresh": {
+    "message": "Yenile"
+  },
+  "badgeNew": {
+    "message": "Yeni"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp veya Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Taramayı başlatmak için WhatsApp Web veya Facebook Messenger'ı açıp bir sohbet seçin."
+  },
+  "btnOpenWa": {
+    "message": "WhatsApp Web'i aç"
+  },
+  "btnOpenMsgr": {
+    "message": "Messenger'ı aç"
+  },
+  "selectChatTitle": {
+    "message": "Bir sohbet seçin"
+  },
+  "selectChatDesc": {
+    "message": "Analiz ve dışa aktarma için WhatsApp Web veya Messenger'da bir sohbete tıklayın."
+  },
+  "readyDesc": {
+    "message": "Baştan en son mesaja kadar tüm mesajları okumak için aşağıya tıklayın."
+  },
+  "yourNameExport": {
+    "message": "Bu dışa aktarmadaki adınız"
+  },
+  "errorTitle": {
+    "message": "Tarama bildirimi"
+  },
+  "btnTryAgain": {
+    "message": "Tekrar dene"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Hata ayrıntılarını kopyala"
+  },
+  "incompleteTitle": {
+    "message": "Tarama eksik olabilir"
+  },
+  "coverageAudit": {
+    "message": "Kapsam denetimi"
+  },
+  "auditCandidates": {
+    "message": "Adaylar"
+  },
+  "auditExported": {
+    "message": "Dışa aktarılan"
+  },
+  "auditNonMsg": {
+    "message": "Ayır / Sis / Gürültü"
+  },
+  "auditUnrecognized": {
+    "message": "Tanınmayan"
+  },
+  "auditScrollGaps": {
+    "message": "Kaydırma boşlukları"
+  },
+  "auditVerifyDiffs": {
+    "message": "Doğrulama farkları"
+  },
+  "auditVerification": {
+    "message": "Doğrulama"
+  },
+  "auditPassTimings": {
+    "message": "Geçiş süreleri"
+  },
+  "btnVerifyNow": {
+    "message": "Şimdi doğrula"
+  },
+  "btnCopyDebugReport": {
+    "message": "Hata ayıklama raporunu kopyala"
+  },
+  "includeSampleText": {
+    "message": "Örnek metin ekle"
+  },
+  "partialBannerTitle": {
+    "message": "Yalnızca yüklü mesajlar tarandı. Daha eski mesajlar yüklenmedi."
+  },
+  "btnRescanAll": {
+    "message": "Tümünü yeniden tara"
+  },
+  "senderImbalanceTitle": {
+    "message": "Gönderici dengesizliği uyarısı"
+  },
+  "checksWarningTitle": {
+    "message": "Bazı kontroller çalıştırılamadı"
+  },
+  "activeSenders": {
+    "message": "Aktif göndericiler"
+  },
+  "activityBreakdown": {
+    "message": "Etkinlik dağılımı"
+  },
+  "colPeriod": {
+    "message": "Dönem"
+  },
+  "colMessages": {
+    "message": "Mesajlar"
+  },
+  "colShare": {
+    "message": "Pay"
+  },
+  "colChange": {
+    "message": "Değişim"
+  },
+  "messagesByWeekday": {
+    "message": "Haftanın günlerine göre mesajlar"
+  },
+  "segAll": {
+    "message": "Tüm mesajlar"
+  },
+  "segFilter": {
+    "message": "Tarih filtresi"
+  },
+  "startDate": {
+    "message": "Başlangıç tarihi"
+  },
+  "endDate": {
+    "message": "Bitiş tarihi"
+  },
+  "optAutoLocale": {
+    "message": "Otomatik (Yerel)"
+  },
+  "optTime12h": {
+    "message": "12 saat"
+  },
+  "optTime24h": {
+    "message": "24 saat"
+  },
+  "optSizeS": {
+    "message": "Küçük"
+  },
+  "optSizeM": {
+    "message": "Orta"
+  },
+  "optSizeL": {
+    "message": "Büyük"
+  },
+  "filterParticipants": {
+    "message": "Katılımcıları filtrele"
+  },
+  "toggleSummary": {
+    "message": "Özet sayfası ekle"
+  },
+  "toggleTimestamps": {
+    "message": "Zaman damgalarını ekle"
+  },
+  "toggleGroupSender": {
+    "message": "Göndericiye göre grupla"
+  },
+  "toggleReactions": {
+    "message": "Tepkileri göster"
+  },
+  "toggleMediaLabels": {
+    "message": "Medya etiketlerini göster"
+  },
+  "toggleSystemMessages": {
+    "message": "Sistem mesajlarını göster"
+  },
+  "toggleHideQuotes": {
+    "message": "Alıntılanan yanıtları gizle"
+  },
+  "btnDownloadMd": {
+    "message": "Markdown indir (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "JSON indir (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Ayarlar ve Hakkında"
+  },
+  "btnBack": {
+    "message": "Geri"
+  },
+  "settingsTheme": {
+    "message": "Tema"
+  },
+  "themeDark": {
+    "message": "Koyu"
+  },
+  "themeLight": {
+    "message": "Açık"
+  },
+  "settingsVersion": {
+    "message": "Uzantı sürümü"
+  },
+  "settingsDeveloper": {
+    "message": "Geliştirici"
+  },
+  "settingsPrivacy": {
+    "message": "Gizlilik"
+  },
+  "privacyClientSide": {
+    "message": "%100 istemci tarafı"
+  },
+  "settingsDebugTitle": {
+    "message": "Hata ayıklama günlüğü"
+  },
+  "settingsDebugNote": {
+    "message": "Aşama değişikliklerini ve tanılamayı kaydet"
+  },
+  "settingsThoroughTitle": {
+    "message": "Kapsamlı tarama (her zaman doğrula)"
+  },
+  "settingsThoroughNote": {
+    "message": "Geçiş 1 temiz görünse bile her zaman ikinci doğrulama geçişini çalıştır."
+  },
+  "integrityAuditTitle": {
+    "message": "Tarama bütünlüğü ve kapsam denetimi"
+  },
+  "btnVerifyScan": {
+    "message": "Taramayı doğrula"
+  },
+  "intCandidates": {
+    "message": "Görülen aday satırlar"
+  },
+  "intCaptured": {
+    "message": "Yakalanan mesajlar"
+  },
+  "intSepSysNoise": {
+    "message": "Ayırıcı / Sistem / Gürültü"
+  },
+  "intUnrecognized": {
+    "message": "Tanınmayan satırlar"
+  },
+  "intOverlap": {
+    "message": "Örtüşme doğrulamaları"
+  },
+  "intScrollGaps": {
+    "message": "Kaydırma boşlukları (örtüşmesiz)"
+  },
+  "intVerifyDiffs": {
+    "message": "Doğrulama farkları"
+  },
+  "intRejectedSeps": {
+    "message": "Reddedilen ayırıcılar"
+  },
+  "intVerifyStatus": {
+    "message": "Doğrulama durumu"
+  },
+  "intPassTimings": {
+    "message": "Geçiş süreleri"
+  },
+  "btnCopyDebugJson": {
+    "message": "Hata ayıklama raporunu kopyala (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Örnek metin ekle (varsayılan olarak kapalı)"
+  },
+  "selectorDiagTitle": {
+    "message": "Seçici tanılaması"
+  },
+  "btnRunCheck": {
+    "message": "Kontrol et"
+  },
+  "btnClearSessionData": {
+    "message": "Oturum verilerini temizle"
+  },
+  "clearDataTitle": {
+    "message": "Veriler silinsin mi?"
+  },
+  "clearDataDesc": {
+    "message": "Bu işlem mevcut taramayı bellekten siler. Sohbetleriniz etkilenmez."
+  },
+  "btnClear": {
+    "message": "Temizle"
   }
 }

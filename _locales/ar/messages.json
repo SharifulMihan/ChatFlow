@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "إعادة تحميل التبويب"
+  },
+  "btnClearData": {
+    "message": "مسح البيانات"
+  },
+  "topActiveChat": {
+    "message": "محادثة نشطة"
+  },
+  "btnRefresh": {
+    "message": "تحديث"
+  },
+  "badgeNew": {
+    "message": "جديد"
+  },
+  "notSupportedTitle": {
+    "message": "واتساب أو ماسنجر"
+  },
+  "notSupportedDesc": {
+    "message": "افتح واتساب ويب أو فيسبوك ماسنجر واختر أي محادثة لبدء المسح."
+  },
+  "btnOpenWa": {
+    "message": "فتح واتساب ويب"
+  },
+  "btnOpenMsgr": {
+    "message": "فتح ماسنجر"
+  },
+  "selectChatTitle": {
+    "message": "اختر محادثة"
+  },
+  "selectChatDesc": {
+    "message": "انقر على أي محادثة في واتساب ويب أو ماسنجر لبدء التحليل والتصدير."
+  },
+  "readyDesc": {
+    "message": "انقر أدناه لقراءة جميع الرسائل من البداية حتى أحدث رسالة."
+  },
+  "yourNameExport": {
+    "message": "اسمك في هذا التصدير"
+  },
+  "errorTitle": {
+    "message": "تنبيه المسح"
+  },
+  "btnTryAgain": {
+    "message": "حاول مرة أخرى"
+  },
+  "btnCopyErrorDetails": {
+    "message": "نسخ تفاصيل الخطأ"
+  },
+  "incompleteTitle": {
+    "message": "قد يكون المسح غير مكتمل"
+  },
+  "coverageAudit": {
+    "message": "تدقيق التغطية"
+  },
+  "auditCandidates": {
+    "message": "المرشحون"
+  },
+  "auditExported": {
+    "message": "المُصدّرة"
+  },
+  "auditNonMsg": {
+    "message": "فاصل / نظام / ضوضاء"
+  },
+  "auditUnrecognized": {
+    "message": "غير معروفة"
+  },
+  "auditScrollGaps": {
+    "message": "فجوات التمرير"
+  },
+  "auditVerifyDiffs": {
+    "message": "فروق التحقق"
+  },
+  "auditVerification": {
+    "message": "التحقق"
+  },
+  "auditPassTimings": {
+    "message": "أوقات المسح"
+  },
+  "btnVerifyNow": {
+    "message": "تحقق الآن"
+  },
+  "btnCopyDebugReport": {
+    "message": "نسخ تقرير التصحيح"
+  },
+  "includeSampleText": {
+    "message": "تضمين نص تجريبي"
+  },
+  "partialBannerTitle": {
+    "message": "تم المسح من الرسائل المحمّلة فقط. لم يتم تحميل الرسائل الأقدم."
+  },
+  "btnRescanAll": {
+    "message": "إعادة مسح الكل"
+  },
+  "senderImbalanceTitle": {
+    "message": "تحذير عدم توازن المرسل"
+  },
+  "checksWarningTitle": {
+    "message": "تعذر تشغيل بعض الفحوصات"
+  },
+  "activeSenders": {
+    "message": "المرسلون النشطون"
+  },
+  "activityBreakdown": {
+    "message": "تفاصيل النشاط"
+  },
+  "colPeriod": {
+    "message": "الفترة"
+  },
+  "colMessages": {
+    "message": "الرسائل"
+  },
+  "colShare": {
+    "message": "النسبة"
+  },
+  "colChange": {
+    "message": "التغيير"
+  },
+  "messagesByWeekday": {
+    "message": "الرسائل حسب يوم الأسبوع"
+  },
+  "segAll": {
+    "message": "جميع الرسائل"
+  },
+  "segFilter": {
+    "message": "تصفية بالتاريخ"
+  },
+  "startDate": {
+    "message": "تاريخ البدء"
+  },
+  "endDate": {
+    "message": "تاريخ الانتهاء"
+  },
+  "optAutoLocale": {
+    "message": "تلقائي (اللغة)"
+  },
+  "optTime12h": {
+    "message": "12 ساعة"
+  },
+  "optTime24h": {
+    "message": "24 ساعة"
+  },
+  "optSizeS": {
+    "message": "صغير"
+  },
+  "optSizeM": {
+    "message": "متوسط"
+  },
+  "optSizeL": {
+    "message": "كبير"
+  },
+  "filterParticipants": {
+    "message": "تصفية المشاركين"
+  },
+  "toggleSummary": {
+    "message": "تضمين صفحة الملخص"
+  },
+  "toggleTimestamps": {
+    "message": "تضمين الطوابع الزمنية"
+  },
+  "toggleGroupSender": {
+    "message": "تجميع الرسائل حسب المرسل"
+  },
+  "toggleReactions": {
+    "message": "إظهار التفاعلات"
+  },
+  "toggleMediaLabels": {
+    "message": "إظهار تسميات الوسائط"
+  },
+  "toggleSystemMessages": {
+    "message": "إظهار رسائل النظام"
+  },
+  "toggleHideQuotes": {
+    "message": "إخفاء الردود المقتبسة"
+  },
+  "btnDownloadMd": {
+    "message": "تنزيل Markdown (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "تنزيل JSON (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "الإعدادات وحول"
+  },
+  "btnBack": {
+    "message": "رجوع"
+  },
+  "settingsTheme": {
+    "message": "المظهر"
+  },
+  "themeDark": {
+    "message": "داكن"
+  },
+  "themeLight": {
+    "message": "فاتح"
+  },
+  "settingsVersion": {
+    "message": "إصدار الإضافة"
+  },
+  "settingsDeveloper": {
+    "message": "المطوّر"
+  },
+  "settingsPrivacy": {
+    "message": "الخصوصية"
+  },
+  "privacyClientSide": {
+    "message": "100% محلي"
+  },
+  "settingsDebugTitle": {
+    "message": "سجل التصحيح"
+  },
+  "settingsDebugNote": {
+    "message": "تسجيل تغيرات المراحل والتشخيص"
+  },
+  "settingsThoroughTitle": {
+    "message": "مسح شامل (التحقق دائماً)"
+  },
+  "settingsThoroughNote": {
+    "message": "قم دائماً بتشغيل جولة التحقق الثانية حتى لو بدت الجولة الأولى سليمة."
+  },
+  "integrityAuditTitle": {
+    "message": "سلامة المسح وتدقيق التغطية"
+  },
+  "btnVerifyScan": {
+    "message": "تحقق من المسح"
+  },
+  "intCandidates": {
+    "message": "الصفوف المرشحة"
+  },
+  "intCaptured": {
+    "message": "الرسائل الملتقطة"
+  },
+  "intSepSysNoise": {
+    "message": "فواصل / نظام / ضوضاء"
+  },
+  "intUnrecognized": {
+    "message": "صفوف غير معروفة"
+  },
+  "intOverlap": {
+    "message": "تحققات التداخل"
+  },
+  "intScrollGaps": {
+    "message": "فجوات التمرير (بلا تداخل)"
+  },
+  "intVerifyDiffs": {
+    "message": "اختلافات التحقق"
+  },
+  "intRejectedSeps": {
+    "message": "الفواصل المرفوضة"
+  },
+  "intVerifyStatus": {
+    "message": "حالة التحقق"
+  },
+  "intPassTimings": {
+    "message": "أوقات المسح"
+  },
+  "btnCopyDebugJson": {
+    "message": "نسخ تقرير التصحيح (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "تضمين نص تجريبي (معطل افتراضياً)"
+  },
+  "selectorDiagTitle": {
+    "message": "تشخيص المحددات"
+  },
+  "btnRunCheck": {
+    "message": "تشغيل الفحص"
+  },
+  "btnClearSessionData": {
+    "message": "مسح بيانات الجلسة"
+  },
+  "clearDataTitle": {
+    "message": "مسح البيانات؟"
+  },
+  "clearDataDesc": {
+    "message": "يمحو هذا المسح الحالي من الذاكرة. ستبقى محادثاتك دون تغيير."
+  },
+  "btnClear": {
+    "message": "مسح"
   }
 }

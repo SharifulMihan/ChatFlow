@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Muat ulang tab"
+  },
+  "btnClearData": {
+    "message": "Hapus data"
+  },
+  "topActiveChat": {
+    "message": "Obrolan aktif"
+  },
+  "btnRefresh": {
+    "message": "Segarkan"
+  },
+  "badgeNew": {
+    "message": "Baru"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp atau Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Buka WhatsApp Web atau Facebook Messenger lalu pilih percakapan untuk mulai memindai."
+  },
+  "btnOpenWa": {
+    "message": "Buka WhatsApp Web"
+  },
+  "btnOpenMsgr": {
+    "message": "Buka Messenger"
+  },
+  "selectChatTitle": {
+    "message": "Pilih percakapan"
+  },
+  "selectChatDesc": {
+    "message": "Klik obrolan mana saja di WhatsApp Web atau Messenger untuk mulai menganalisis dan mengekspor."
+  },
+  "readyDesc": {
+    "message": "Klik di bawah untuk membaca semua pesan dari awal hingga pesan terbaru."
+  },
+  "yourNameExport": {
+    "message": "Nama Anda di ekspor ini"
+  },
+  "errorTitle": {
+    "message": "Pemberitahuan pemindaian"
+  },
+  "btnTryAgain": {
+    "message": "Coba lagi"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Salin detail kesalahan"
+  },
+  "incompleteTitle": {
+    "message": "Pemindaian mungkin tidak lengkap"
+  },
+  "coverageAudit": {
+    "message": "Audit cakupan"
+  },
+  "auditCandidates": {
+    "message": "Kandidat"
+  },
+  "auditExported": {
+    "message": "Diekspor"
+  },
+  "auditNonMsg": {
+    "message": "Pemisah / Sistem / Derau"
+  },
+  "auditUnrecognized": {
+    "message": "Tidak dikenali"
+  },
+  "auditScrollGaps": {
+    "message": "Celah gulir"
+  },
+  "auditVerifyDiffs": {
+    "message": "Selisih verifikasi"
+  },
+  "auditVerification": {
+    "message": "Verifikasi"
+  },
+  "auditPassTimings": {
+    "message": "Waktu lintasan"
+  },
+  "btnVerifyNow": {
+    "message": "Verifikasi sekarang"
+  },
+  "btnCopyDebugReport": {
+    "message": "Salin laporan debug"
+  },
+  "includeSampleText": {
+    "message": "Sertakan teks contoh"
+  },
+  "partialBannerTitle": {
+    "message": "Dipindai hanya dari pesan yang dimuat. Pesan lama belum dimuat."
+  },
+  "btnRescanAll": {
+    "message": "Pindai ulang semua"
+  },
+  "senderImbalanceTitle": {
+    "message": "Peringatan ketimpangan pengirim"
+  },
+  "checksWarningTitle": {
+    "message": "Beberapa pemeriksaan gagal dijalankan"
+  },
+  "activeSenders": {
+    "message": "Pengirim aktif"
+  },
+  "activityBreakdown": {
+    "message": "Rincian aktivitas"
+  },
+  "colPeriod": {
+    "message": "Periode"
+  },
+  "colMessages": {
+    "message": "Pesan"
+  },
+  "colShare": {
+    "message": "Porsi"
+  },
+  "colChange": {
+    "message": "Perubahan"
+  },
+  "messagesByWeekday": {
+    "message": "Pesan per hari"
+  },
+  "segAll": {
+    "message": "Semua pesan"
+  },
+  "segFilter": {
+    "message": "Filter tanggal"
+  },
+  "startDate": {
+    "message": "Tanggal mulai"
+  },
+  "endDate": {
+    "message": "Tanggal akhir"
+  },
+  "optAutoLocale": {
+    "message": "Otomatis (Lokal)"
+  },
+  "optTime12h": {
+    "message": "12 jam"
+  },
+  "optTime24h": {
+    "message": "24 jam"
+  },
+  "optSizeS": {
+    "message": "Kecil"
+  },
+  "optSizeM": {
+    "message": "Sedang"
+  },
+  "optSizeL": {
+    "message": "Besar"
+  },
+  "filterParticipants": {
+    "message": "Filter peserta"
+  },
+  "toggleSummary": {
+    "message": "Sertakan halaman ringkasan"
+  },
+  "toggleTimestamps": {
+    "message": "Sertakan stempel waktu"
+  },
+  "toggleGroupSender": {
+    "message": "Kelompokkan berdasarkan pengirim"
+  },
+  "toggleReactions": {
+    "message": "Tampilkan reaksi"
+  },
+  "toggleMediaLabels": {
+    "message": "Tampilkan label media"
+  },
+  "toggleSystemMessages": {
+    "message": "Tampilkan pesan sistem"
+  },
+  "toggleHideQuotes": {
+    "message": "Sembunyikan kutipan balasan"
+  },
+  "btnDownloadMd": {
+    "message": "Unduh Markdown (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "Unduh JSON (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Pengaturan & Tentang"
+  },
+  "btnBack": {
+    "message": "Kembali"
+  },
+  "settingsTheme": {
+    "message": "Tema"
+  },
+  "themeDark": {
+    "message": "Gelap"
+  },
+  "themeLight": {
+    "message": "Terang"
+  },
+  "settingsVersion": {
+    "message": "Versi ekstensi"
+  },
+  "settingsDeveloper": {
+    "message": "Pengembang"
+  },
+  "settingsPrivacy": {
+    "message": "Privasi"
+  },
+  "privacyClientSide": {
+    "message": "100% lokal"
+  },
+  "settingsDebugTitle": {
+    "message": "Log debug"
+  },
+  "settingsDebugNote": {
+    "message": "Catat perubahan fase & diagnostik"
+  },
+  "settingsThoroughTitle": {
+    "message": "Pemindaian menyeluruh (selalu verifikasi)"
+  },
+  "settingsThoroughNote": {
+    "message": "Selalu jalankan verifikasi kedua meskipun lintasan 1 terlihat bersih."
+  },
+  "integrityAuditTitle": {
+    "message": "Integritas & audit cakupan"
+  },
+  "btnVerifyScan": {
+    "message": "Verifikasi pindai"
+  },
+  "intCandidates": {
+    "message": "Baris kandidat terlihat"
+  },
+  "intCaptured": {
+    "message": "Pesan tertangkap"
+  },
+  "intSepSysNoise": {
+    "message": "Pemisah / Sistem / Derau"
+  },
+  "intUnrecognized": {
+    "message": "Baris tidak dikenali"
+  },
+  "intOverlap": {
+    "message": "Verifikasi tumpang tindih"
+  },
+  "intScrollGaps": {
+    "message": "Celah gulir (tanpa tumpang tindih)"
+  },
+  "intVerifyDiffs": {
+    "message": "Perbedaan verifikasi"
+  },
+  "intRejectedSeps": {
+    "message": "Pemisah ditolak"
+  },
+  "intVerifyStatus": {
+    "message": "Status verifikasi"
+  },
+  "intPassTimings": {
+    "message": "Waktu lintasan"
+  },
+  "btnCopyDebugJson": {
+    "message": "Salin laporan debug (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Sertakan teks contoh (mati secara default)"
+  },
+  "selectorDiagTitle": {
+    "message": "Diagnostik selektor"
+  },
+  "btnRunCheck": {
+    "message": "Jalankan tes"
+  },
+  "btnClearSessionData": {
+    "message": "Hapus data sesi"
+  },
+  "clearDataTitle": {
+    "message": "Hapus data?"
+  },
+  "clearDataDesc": {
+    "message": "Ini menghapus pemindaian saat ini dari memori. Obrolan Anda tetap aman."
+  },
+  "btnClear": {
+    "message": "Hapus"
   }
 }

@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "टैब रीलोड करें"
+  },
+  "btnClearData": {
+    "message": "डेटा साफ़ करें"
+  },
+  "topActiveChat": {
+    "message": "सक्रिय चैट"
+  },
+  "btnRefresh": {
+    "message": "रीफ़्रेश करें"
+  },
+  "badgeNew": {
+    "message": "नया"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp या Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "स्कैन शुरू करने के लिए WhatsApp Web या Facebook Messenger खोलें और कोई बातचीत चुनें।"
+  },
+  "btnOpenWa": {
+    "message": "WhatsApp Web खोलें"
+  },
+  "btnOpenMsgr": {
+    "message": "Messenger खोलें"
+  },
+  "selectChatTitle": {
+    "message": "कोई बातचीत चुनें"
+  },
+  "selectChatDesc": {
+    "message": "विश्लेषण और निर्यात शुरू करने के लिए WhatsApp Web या Messenger में किसी भी चैट पर क्लिक करें।"
+  },
+  "readyDesc": {
+    "message": "शुरुआत से नवीनतम संदेश तक सभी संदेश पढ़ने के लिए नीचे क्लिक करें।"
+  },
+  "yourNameExport": {
+    "message": "इस एक्सपोर्ट में आपका नाम"
+  },
+  "errorTitle": {
+    "message": "स्कैन सूचना"
+  },
+  "btnTryAgain": {
+    "message": "पुनः प्रयास करें"
+  },
+  "btnCopyErrorDetails": {
+    "message": "त्रुटि विवरण कॉपी करें"
+  },
+  "incompleteTitle": {
+    "message": "स्कैन अधूरा हो सकता है"
+  },
+  "coverageAudit": {
+    "message": "कवरेज ऑडिट"
+  },
+  "auditCandidates": {
+    "message": "उम्मीदवार"
+  },
+  "auditExported": {
+    "message": "निर्यातित"
+  },
+  "auditNonMsg": {
+    "message": "विभा / सिस्ट / शोर"
+  },
+  "auditUnrecognized": {
+    "message": "अज्ञात"
+  },
+  "auditScrollGaps": {
+    "message": "स्क्रॉल अंतराल"
+  },
+  "auditVerifyDiffs": {
+    "message": "सत्यापन अंतर"
+  },
+  "auditVerification": {
+    "message": "सत्यापन"
+  },
+  "auditPassTimings": {
+    "message": "पास समय"
+  },
+  "btnVerifyNow": {
+    "message": "अभी सत्यापित करें"
+  },
+  "btnCopyDebugReport": {
+    "message": "डीबग रिपोर्ट कॉपी करें"
+  },
+  "includeSampleText": {
+    "message": "नमूना पाठ शामिल करें"
+  },
+  "partialBannerTitle": {
+    "message": "केवल लोड किए गए संदेश स्कैन हुए। पुराने संदेश लोड नहीं हुए।"
+  },
+  "btnRescanAll": {
+    "message": "सब फिर से स्कैन करें"
+  },
+  "senderImbalanceTitle": {
+    "message": "प्रेषक असंतुलन चेतावनी"
+  },
+  "checksWarningTitle": {
+    "message": "कुछ जाँचें नहीं चल सकीं"
+  },
+  "activeSenders": {
+    "message": "सक्रिय प्रेषक"
+  },
+  "activityBreakdown": {
+    "message": "गतिविधि विवरण"
+  },
+  "colPeriod": {
+    "message": "अवधि"
+  },
+  "colMessages": {
+    "message": "संदेश"
+  },
+  "colShare": {
+    "message": "हिस्सा"
+  },
+  "colChange": {
+    "message": "बदलाव"
+  },
+  "messagesByWeekday": {
+    "message": "सप्ताह के दिन के अनुसार संदेश"
+  },
+  "segAll": {
+    "message": "सभी संदेश"
+  },
+  "segFilter": {
+    "message": "तिथि फ़िल्टर"
+  },
+  "startDate": {
+    "message": "प्रारंभ तिथि"
+  },
+  "endDate": {
+    "message": "अंतिम तिथि"
+  },
+  "optAutoLocale": {
+    "message": "स्वचालित (लोकेल)"
+  },
+  "optTime12h": {
+    "message": "12 घंटे"
+  },
+  "optTime24h": {
+    "message": "24 घंटे"
+  },
+  "optSizeS": {
+    "message": "छोटा"
+  },
+  "optSizeM": {
+    "message": "मध्यम"
+  },
+  "optSizeL": {
+    "message": "बड़ा"
+  },
+  "filterParticipants": {
+    "message": "प्रतिभागियों को फ़िल्टर करें"
+  },
+  "toggleSummary": {
+    "message": "सारांश पृष्ठ शामिल करें"
+  },
+  "toggleTimestamps": {
+    "message": "समय शामिल करें"
+  },
+  "toggleGroupSender": {
+    "message": "प्रेषक के अनुसार संदेश समूहबद्ध करें"
+  },
+  "toggleReactions": {
+    "message": "प्रतिक्रियाएँ दिखाएँ"
+  },
+  "toggleMediaLabels": {
+    "message": "मीडिया लेबल दिखाएँ"
+  },
+  "toggleSystemMessages": {
+    "message": "सिस्टम संदेश दिखाएँ"
+  },
+  "toggleHideQuotes": {
+    "message": "उद्धृत उत्तर छिपाएँ"
+  },
+  "btnDownloadMd": {
+    "message": "Markdown डाउनलोड (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "JSON डाउनलोड (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "सेटिंग्स और परिचय"
+  },
+  "btnBack": {
+    "message": "वापस"
+  },
+  "settingsTheme": {
+    "message": "थीम"
+  },
+  "themeDark": {
+    "message": "डार्क"
+  },
+  "themeLight": {
+    "message": "लाइट"
+  },
+  "settingsVersion": {
+    "message": "एक्सटेंशन संस्करण"
+  },
+  "settingsDeveloper": {
+    "message": "डेवलपर"
+  },
+  "settingsPrivacy": {
+    "message": "गोपनीयता"
+  },
+  "privacyClientSide": {
+    "message": "100% क्लाइंट-साइड"
+  },
+  "settingsDebugTitle": {
+    "message": "डीबग लॉगिंग"
+  },
+  "settingsDebugNote": {
+    "message": "चरण परिवर्तन और निदान लॉग करें"
+  },
+  "settingsThoroughTitle": {
+    "message": "गहन स्कैन (हमेशा सत्यापित करें)"
+  },
+  "settingsThoroughNote": {
+    "message": "पास 1 साफ़ दिखने पर भी हमेशा दूसरा सत्यापन पास चलाएँ।"
+  },
+  "integrityAuditTitle": {
+    "message": "स्कैन अखंडता और कवरेज ऑडिट"
+  },
+  "btnVerifyScan": {
+    "message": "स्कैन सत्यापित करें"
+  },
+  "intCandidates": {
+    "message": "देखी गई उम्मीदवार पंक्तियाँ"
+  },
+  "intCaptured": {
+    "message": "कैप्चर किए गए संदेश"
+  },
+  "intSepSysNoise": {
+    "message": "विभाजक / सिस्टम / शोर"
+  },
+  "intUnrecognized": {
+    "message": "अज्ञात पंक्तियाँ"
+  },
+  "intOverlap": {
+    "message": "ओवरलैप सत्यापन"
+  },
+  "intScrollGaps": {
+    "message": "स्क्रॉल अंतराल (बिना ओवरलैप)"
+  },
+  "intVerifyDiffs": {
+    "message": "सत्यापन अंतर"
+  },
+  "intRejectedSeps": {
+    "message": "अस्वीकृत विभाजक"
+  },
+  "intVerifyStatus": {
+    "message": "सत्यापन स्थिति"
+  },
+  "intPassTimings": {
+    "message": "पास समय"
+  },
+  "btnCopyDebugJson": {
+    "message": "डीबग रिपोर्ट कॉपी करें (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "नमूना पाठ शामिल करें (डिफ़ॉल्ट रूप से बंद)"
+  },
+  "selectorDiagTitle": {
+    "message": "सिलेक्टर निदान"
+  },
+  "btnRunCheck": {
+    "message": "जाँच चलाएँ"
+  },
+  "btnClearSessionData": {
+    "message": "सत्र डेटा साफ़ करें"
+  },
+  "clearDataTitle": {
+    "message": "डेटा साफ़ करें?"
+  },
+  "clearDataDesc": {
+    "message": "यह मेमोरी से वर्तमान स्कैन हटा देता है। आपकी चैट सुरक्षित रहेंगी।"
+  },
+  "btnClear": {
+    "message": "साफ़ करें"
   }
 }

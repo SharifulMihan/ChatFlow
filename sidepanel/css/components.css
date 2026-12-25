@@ -211,7 +211,7 @@
   line-height: 1.4;
   color: var(--text-primary);
   margin-top: 2px;
-  text-align: left;
+  text-align: start;
 }
 
 .scan-stall-hint svg {
@@ -223,7 +223,7 @@
 /* Partial Scan Banner in Complete State */
 .partial-scan-banner {
   background: var(--bg-inner);
-  border-left: 3px solid var(--accent-yellow);
+  border-inline-start: 3px solid var(--accent-yellow);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
   display: flex;
@@ -431,7 +431,7 @@
 }
 
 .flat-table th {
-  text-align: left;
+  text-align: start;
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -568,8 +568,8 @@
 .flat-toast {
   position: fixed;
   bottom: 16px;
-  left: 68px;
-  right: 16px;
+  inset-inline-start: 68px;
+  inset-inline-end: 16px;
   background: var(--bg-card);
   border: 1px solid var(--border-inner);
   border-radius: var(--radius-btn);
@@ -767,7 +767,7 @@
 /* ─── 3-Step Horizontal Stepper ─────────────────────────────────────────────── */
 .scan-card {
   align-items: stretch !important;
-  text-align: left !important;
+  text-align: start !important;
   gap: 12px;
 }
 
@@ -961,7 +961,7 @@
   gap: 8px;
   background: var(--bg-inner);
   border: 1px solid var(--border-inner);
-  border-left: 3px solid var(--primary);
+  border-inline-start: 3px solid var(--primary);
   border-radius: 8px;
   padding: 10px 12px;
   margin-top: 6px;
@@ -1220,7 +1220,7 @@
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 4px;
-  padding-left: 18px;
+  padding-inline-start: 18px;
   line-height: 1.35;
 }
 
@@ -1272,7 +1272,7 @@
 }
 
 .direction-status.warn {
-  border-left: 3px solid var(--accent-yellow);
+  border-inline-start: 3px solid var(--accent-yellow);
 }
 
 .direction-status.warn .dir-icon {
@@ -1385,7 +1385,7 @@
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 5px;
-  text-align: left;
+  text-align: start;
 }
 
 .verify-progress-bar {
@@ -1416,7 +1416,7 @@
 
 /* ─── What's New Card & Settings Changelog ─────────────────────────────────── */
 .whats-new-card {
-  border-left: 3px solid var(--primary);
+  border-inline-start: 3px solid var(--primary);
   margin-bottom: 10px;
   padding: 12px 14px;
   display: flex;
@@ -1479,7 +1479,7 @@
 
 .whats-new-list {
   margin: 0;
-  padding-left: 16px;
+  padding-inline-start: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1538,7 +1538,18 @@
 
 .changelog-list {
   margin: 2px 0 0;
-  padding-left: 15px;
+  padding-inline-start: 15px;
+}
+
+.theme-btn:focus-visible,
+.segmented-btn:focus-visible,
+.health-item:focus-visible,
+.whats-new-close:focus-visible,
+.tip-close:focus-visible,
+.toast-close:focus-visible,
+.tip-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

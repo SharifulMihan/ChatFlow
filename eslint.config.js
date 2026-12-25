@@ -111,23 +111,11 @@ export default [
     }
   },
   {
-    files: ['scratch/**/*.js', 'fixtures/**/*.js', 'scripts/**/*.js', 'eslint.config.js'],
+    files: ['tests/**/*.js', 'fixtures/**/*.js', 'scripts/**/*.js', 'eslint.config.js'],
     languageOptions: {
       globals: {
         ...BROWSER_WEBEXT_GLOBALS,
         ...NODE_GLOBALS
-      }
-    }
-  },
-  {
-    files: ['scratch/gen_locales.js'],
-    languageOptions: {
-      sourceType: 'commonjs',
-      globals: {
-        ...NODE_GLOBALS,
-        require: 'readonly',
-        module: 'readonly',
-        exports: 'readonly'
       }
     }
   }

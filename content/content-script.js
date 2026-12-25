@@ -75,7 +75,7 @@
           });
           break;
         }
-        handleLoadHistory(sendResponse);
+        handleLoadHistory(sendResponse, msg.options || {});
         return true; // async
 
       case 'START_SCAN':
@@ -115,8 +115,17 @@
         break;
 
       case 'SESSION_STATUS':
-        sendResponse({ ok: true, version: getContentScriptVersion(), state: session ? session.state : 'none', url: location.href });
+        sendResponse({ ok: true, version: getContentScriptVersion(), state: session ? session.state : 'none', url: location.origin });
         break;
+
+      case 'SET_DEBUG':
+        try { window.__CHATFLOW_DEBUG__ = Boolean(msg.enabled); } catch (_) {}
+        sendResponse({ ok: true });
+        break;
+
+      case 'GET_CHAT_INFO':
+        handleGetChatInfo(sendResponse);
+        return true; // async
 
       case 'RUN_HEALTHCHECK':
         handleHealthCheck(sendResponse);
@@ -146,8 +155,11 @@
 
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
-  async function handleLoadHistory(sendResponse) {
+  async function handleLoadHistory(sendResponse, options = {}) {
     try {
+      if (typeof options.debug === 'boolean') {
+        try { window.__CHATFLOW_DEBUG__ = options.debug; } catch (_) {}
+      }
       const mod = await loadScanner();
       if (!session || session.cancelled || session.state === 'done') {
         session = mod.createSession(sendProgress);
@@ -161,7 +173,7 @@
         }
       }
       const mySession = session;
-      const info = await mySession.loadHistory();
+      const info = await mySession.loadHistory(options);
       sendResponse({
         ok: true,
         state: 'ready',
@@ -315,6 +327,30 @@
     }
   }
 
+  async function handleGetChatInfo(sendResponse) {
+    try {
+      const { getAdapter } = await import(chrome.runtime.getURL('content/adapters/index.js'));
+      const adapter = getAdapter(window.location.href);
+      if (!adapter) {
+        sendResponse({ ok: true, hasOpenChat: false, chatName: '', platform: null, detectedMyName: null });
+        return;
+      }
+      const hasOpenChat = adapter.name === 'WhatsApp'
+        ? Boolean(document.querySelector('#main'))
+        : Boolean(
+          adapter.getScrollContainer(document) ||
+          document.querySelector('div[role="main"] header, div[role="main"] [role="row"], div[role="main"] [role="gridcell"]')
+        );
+      const chatName = hasOpenChat ? (adapter.getChatName(document) || '') : '';
+      const detectedMyName = (hasOpenChat && typeof adapter.detectMyProfileName === 'function')
+        ? (adapter.detectMyProfileName(document) || null)
+        : null;
+      sendResponse({ ok: true, hasOpenChat, chatName, platform: adapter.name, detectedMyName });
+    } catch (err) {
+      sendResponse({ ok: false, hasOpenChat: false, chatName: '', error: err?.message || 'Failed to read chat info' });
+    }
+  }
+
   async function handleHealthCheck(sendResponse) {
     try {
       const { getAdapter } = await import(chrome.runtime.getURL('content/adapters/index.js'));
@@ -334,8 +370,59 @@
   // ─── Instant Chat Switch & Rename Observer ─────────────────────────────────
   let lastReportedChatName = '';
   let switchDebounceTimer = null;
+  let headerObserver = null;
+  let observedHeaderEl = null;
+  let bootstrapObserver = null;
+  let lastBootstrapCheckAt = 0;
+
+  function findChatHeaderTarget() {
+    return document.querySelector('#main header') ||
+      document.querySelector('div[role="main"] header') ||
+      document.querySelector('div[role="main"]');
+  }
+
+  function disconnectBootstrapObserver() {
+    if (bootstrapObserver) {
+      bootstrapObserver.disconnect();
+      bootstrapObserver = null;
+    }
+  }
+
+  function attachHeaderObserver() {
+    const target = findChatHeaderTarget();
+    if (target) {
+      disconnectBootstrapObserver();
+      if (observedHeaderEl !== target) {
+        if (headerObserver) headerObserver.disconnect();
+        observedHeaderEl = target;
+        headerObserver = new MutationObserver(notifyChatChange);
+        headerObserver.observe(target, { childList: true, characterData: true, subtree: true });
+      }
+      return;
+    }
+
+    if (headerObserver) {
+      headerObserver.disconnect();
+      headerObserver = null;
+      observedHeaderEl = null;
+    }
+
+    if (!bootstrapObserver && document.body) {
+      bootstrapObserver = new MutationObserver(() => {
+        const now = Date.now();
+        if (now - lastBootstrapCheckAt < 1000) return;
+        lastBootstrapCheckAt = now;
+        if (findChatHeaderTarget()) {
+          attachHeaderObserver();
+          notifyChatChange();
+        }
+      });
+      bootstrapObserver.observe(document.body, { childList: true, subtree: true });
+    }
+  }
 
   function notifyChatChange() {
+    attachHeaderObserver();
     // Never interrupt an active step. In "Ready to scan" a chat switch resets to idle.
     if (session && BUSY_STATES.has(session.state)) return;
     if (switchDebounceTimer) clearTimeout(switchDebounceTimer);
@@ -375,26 +462,35 @@
     new MutationObserver(notifyChatChange).observe(titleEl, { childList: true, characterData: true, subtree: true });
   }
 
-  // Fallback observer on main or body
-  const bodyObserver = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      if (m.target && m.target.nodeType === 1) {
-        const tag = m.target.tagName;
-        if (tag === 'HEADER' || tag === 'H1' || tag === 'H2' || m.target.getAttribute?.('role') === 'heading') {
-          notifyChatChange();
-          break;
-        }
-      }
-    }
-  });
+  attachHeaderObserver();
 
-  if (document.body) {
-    bodyObserver.observe(document.body, { childList: true, subtree: true });
+  // ─── Global Error Capture (extension-origin only) ──────────────────────────
+  let lastReportedErrorAt = 0;
+  function getExtensionUrlPrefix() {
+    try {
+      return (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function')
+        ? chrome.runtime.getURL('')
+        : '';
+    } catch (_) {
+      return '';
+    }
   }
 
-  // ─── Global Error Capture ──────────────────────────────────────────────────
-  let lastReportedErrorAt = 0;
+  function isExtensionErrorEvent(step, event) {
+    const extPrefix = getExtensionUrlPrefix();
+    if (!extPrefix) return true;
+    if (step === 'window.onerror') {
+      if (event?.filename && event.filename.startsWith(extPrefix)) return true;
+      return !event?.filename && String(event?.error?.stack || '').includes(extPrefix);
+    }
+    if (step === 'unhandledrejection') {
+      return String(event?.reason?.stack || '').includes(extPrefix);
+    }
+    return true;
+  }
+
   function reportContentScriptError(step, errOrEvent) {
+    if (!isExtensionErrorEvent(step, errOrEvent)) return;
     const now = Date.now();
     if (now - lastReportedErrorAt < 500) return;
     lastReportedErrorAt = now;
@@ -409,7 +505,7 @@
           step,
           message,
           stack,
-          url: typeof location !== 'undefined' ? location.href : ''
+          url: typeof location !== 'undefined' ? location.origin : ''
         }
       }).catch(() => {});
     } catch (_) {}

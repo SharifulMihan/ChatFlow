@@ -17,7 +17,8 @@ import {
   OUTGOING_TICK_SELECTORS,
   INTRO_BLOCK_PATTERNS,
   LOCALIZED_DELETED_PATTERNS,
-  cleanMessageText
+  cleanMessageText,
+  detectDateFormat
 } from '../selectors.js';
 import { geometryVote, nameVote } from '../direction.js';
 
@@ -27,6 +28,7 @@ export class WhatsAppAdapter extends BaseAdapter {
 
     this.promptClickCount = 0;
     this.lastPromptClickTime = 0;
+    this.detectedDateFormat = null;
 
     this.selectors = {
       scrollContainer: {
@@ -493,6 +495,10 @@ export class WhatsAppAdapter extends BaseAdapter {
     return { newMessagesFound: true, atTop };
   }
 
+  resetSessionDates() {
+    this.detectedDateFormat = null;
+  }
+
   extractMessages(doc = document) {
     const rows = [];
     for (const sel of [this.selectors.messageRow.primary, ...this.selectors.messageRow.fallbacks]) {
@@ -508,6 +514,19 @@ export class WhatsAppAdapter extends BaseAdapter {
           if (rows.length > 0) break;
         }
       } catch (_) {}
+    }
+
+    const prePlainDates = [];
+    for (const row of rows) {
+      try {
+        const pre = row.getAttribute?.('data-pre-plain-text') ||
+          row.querySelector?.('[data-pre-plain-text]')?.getAttribute?.('data-pre-plain-text') || '';
+        const dm = pre.match(/,\s*([0-9./-]+)\]/);
+        if (dm) prePlainDates.push(dm[1]);
+      } catch (_) {}
+    }
+    if (prePlainDates.length > 0) {
+      this.detectedDateFormat = detectDateFormat(prePlainDates);
     }
 
     const chatName = this.getChatName(doc);
@@ -815,19 +834,25 @@ export class WhatsAppAdapter extends BaseAdapter {
     };
   }
 
-  parseDateTime(dateStr, timeStr) {
+  parseDateTime(dateStr, timeStr, formatHint = this.detectedDateFormat) {
     try {
       const parts = dateStr.split(/[./-]/).map(Number);
       let day, month, year;
       if (parts[0] > 1000) {
         [year, month, day] = parts;
       } else {
-        // WhatsApp web uses D/M/YYYY or M/D/YYYY based on locale; if second > 12 it's M/D/Y
         const [p1, p2, p3] = parts;
-        if (p2 > 12 && p1 <= 12) {
+        if (p1 > 12 && p2 <= 12) {
+          day = p1; month = p2; year = p3;
+        } else if (p2 > 12 && p1 <= 12) {
           month = p1; day = p2; year = p3;
         } else {
-          day = p1; month = p2; year = p3;
+          const fmt = formatHint || detectDateFormat([dateStr]);
+          if (fmt === 'MDY') {
+            month = p1; day = p2; year = p3;
+          } else {
+            day = p1; month = p2; year = p3;
+          }
         }
       }
       if (year < 100) year += 2000;
@@ -878,6 +903,21 @@ export class WhatsAppAdapter extends BaseAdapter {
     return 'text';
   }
 
+  extractCaptionText(el, quoteEl = null) {
+    const selectors = [this.selectors.messageText.primary, ...this.selectors.messageText.fallbacks];
+    for (const sel of selectors) {
+      try {
+        const candidates = el.querySelectorAll(sel);
+        for (const cand of candidates) {
+          if (quoteEl && quoteEl.contains(cand)) continue;
+          const txt = (cand.innerText || cand.textContent || '').trim();
+          if (txt && !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(txt)) return txt;
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
   extractText(el, type, quoteEl = null) {
     switch (type) {
       case 'voice': {
@@ -886,12 +926,22 @@ export class WhatsAppAdapter extends BaseAdapter {
         return /\d+:\d{2}/.test(dur) ? `[voice message (${dur})]` : '[voice message]';
       }
       case 'sticker': return '[sticker]';
-      case 'video':   return '[video]';
-      case 'image':   return '[image]';
+      case 'video': {
+        const cap = this.extractCaptionText(el, quoteEl);
+        return cap ? `[video] ${cap}` : '[video]';
+      }
+      case 'image': {
+        const cap = this.extractCaptionText(el, quoteEl);
+        return cap ? `[image] ${cap}` : '[image]';
+      }
       case 'file': {
         const nameEl = el.querySelector('[data-testid="document-thumb"] span[title], [data-testid="document-name"]');
         const fname = nameEl ? (nameEl.getAttribute('title') || nameEl.textContent || '').trim() : '';
-        return fname ? `[document: ${fname}]` : '[file]';
+        const cap = this.extractCaptionText(el, quoteEl);
+        if (fname) {
+          return cap && cap !== fname ? `[document: ${fname}] ${cap}` : `[document: ${fname}]`;
+        }
+        return cap ? `[file] ${cap}` : '[file]';
       }
       case 'location': return '[location]';
       case 'contact':  return '[contact]';
@@ -947,9 +997,10 @@ export class WhatsAppAdapter extends BaseAdapter {
   }
 
   healthCheck(doc = document) {
+    const chatName = this.getChatName(doc);
     const results = [
       { name: 'scrollContainer', found: !!this.getScrollContainer(doc), selector: this.selectors.scrollContainer.primary },
-      { name: 'chatHeader', found: this.getChatName(doc) !== 'Unknown Chat', selector: this.selectors.chatHeader.primary },
+      { name: 'chatHeader', found: Boolean(chatName && chatName !== 'WhatsApp chat' && chatName !== 'Unknown Chat'), selector: this.selectors.chatHeader.primary },
       { name: 'messageRow', found: !!doc.querySelector(this.selectors.messageRow.primary), selector: this.selectors.messageRow.primary }
     ];
     return { ok: results.every(r => r.found), results };

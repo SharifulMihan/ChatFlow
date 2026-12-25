@@ -1,5 +1,5 @@
 /**
- * scratch/test_messenger_bugreport.js
+ * tests/test_messenger_bugreport.js
  * Comprehensive verification suite for Messenger bug-report Parts 1-7:
  *  - classifyRow() across all supplied & mocked row fixtures
  *  - UNRECOGNIZED capture & "[Unrecognized message]" emission
@@ -15,8 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import zlib from 'node:zlib';
-import { execSync } from 'node:child_process';
+import { readZipEntriesFromBuffer, readDocxXml } from './helpers/zip.js';
 import {
   APP_VERSION,
   APP_VERSION_TAG,
@@ -601,17 +600,8 @@ await test('"Group messages by sender" within 5 min shares 1 header block and re
 
 console.log('\n=== EXPORT FIXES: REPLIES, MY NAME BLOCKLIST & REACTIONS ===');
 
-function unzipDocxDocumentXml(buf, tag) {
-  const tmpDir = path.resolve('scratch', `_tmp_unzip_${tag}`);
-  const zipPath = path.resolve('scratch', `_tmp_${tag}.zip`);
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  fs.rmSync(zipPath, { force: true });
-  fs.writeFileSync(zipPath, buf);
-  execSync(`powershell -NoProfile -Command "Expand-Archive -Path '${zipPath}' -DestinationPath '${tmpDir}' -Force"`, { stdio: 'pipe' });
-  const xml = fs.readFileSync(path.join(tmpDir, 'word', 'document.xml'), 'utf8');
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  fs.rmSync(zipPath, { force: true });
-  return xml;
+function unzipDocxDocumentXml(buf) {
+  return readDocxXml(buf, 'word/document.xml');
 }
 
 await test('Nested Messenger DOM reply without role="blockquote" separates quote from reply body', () => {
@@ -2392,44 +2382,6 @@ await test('Part 11.5: Sidepanel Stepper shows Reading messages then Verifying w
   }
 });
 
-function readZipEntriesFromBuffer(buf) {
-  let eocdOffset = -1;
-  const minOffset = Math.max(0, buf.length - 65558);
-  for (let i = buf.length - 22; i >= minOffset; i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  assert.ok(eocdOffset >= 0, 'ZIP End of Central Directory not found');
-  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
-  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
-
-  const entries = new Map();
-  let pos = cdOffset;
-  for (let i = 0; i < totalEntries; i++) {
-    assert.strictEqual(buf.readUInt32LE(pos), 0x02014b50, 'Invalid Central Directory signature');
-    const method = buf.readUInt16LE(pos + 10);
-    const compSize = buf.readUInt32LE(pos + 20);
-    const nameLen = buf.readUInt16LE(pos + 28);
-    const extraLen = buf.readUInt16LE(pos + 30);
-    const commentLen = buf.readUInt16LE(pos + 32);
-    const localOffset = buf.readUInt32LE(pos + 42);
-    const fileName = buf.subarray(pos + 46, pos + 46 + nameLen).toString('utf8');
-    pos += 46 + nameLen + extraLen + commentLen;
-
-    if (fileName.endsWith('/')) continue;
-    assert.strictEqual(buf.readUInt32LE(localOffset), 0x04034b50, `Invalid local header for ${fileName}`);
-    const lhNameLen = buf.readUInt16LE(localOffset + 26);
-    const lhExtraLen = buf.readUInt16LE(localOffset + 28);
-    const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
-    const raw = buf.subarray(dataStart, dataStart + compSize);
-    const data = method === 0 ? raw : zlib.inflateRawSync(raw);
-    entries.set(fileName, Buffer.from(data));
-  }
-  return entries;
-}
-
 console.log('\n=== PART 12: Version Management, Update Flow, Migration & Handshake ===');
 
 await test('12.1 validateRepoVersions passes on repo and catches version mismatches / hard-coded strings', () => {
@@ -2475,10 +2427,14 @@ await test('12.1b buildReleaseZip creates clean extension-only ZIP without dev/t
     const names = Array.from(zipEntries.keys());
     assert.ok(names.includes('manifest.json'));
     assert.ok(names.includes('src/version.js'));
-    assert.ok(names.includes('CHANGELOG.md'));
     assert.ok(names.includes('sidepanel/sidepanel.js'));
+    assert.ok(names.includes('sidepanel/print.js'));
     assert.ok(names.includes('_locales/en/messages.json'));
-    for (const forbidden of ['scratch/', 'node_modules/', 'fixtures/', 'scripts/', 'docs/', '.git/', 'RELEASING.md']) {
+    for (const forbidden of [
+      'scratch/', 'tests/', 'node_modules/', 'fixtures/', 'scripts/', 'docs/', '.git/',
+      'RELEASING.md', 'CHANGELOG.md', 'icons/promo-440x280.png',
+      'icons/screenshot-1280x800.png', 'icons/logo.svg', 'sidepanel/sidepanel.css'
+    ]) {
       assert.ok(!names.some(n => n.startsWith(forbidden) || n === forbidden), `Forbidden entry in zip: ${forbidden}`);
     }
     assert.ok(!names.some(n => n.endsWith('.zip') || n.endsWith('.map')));

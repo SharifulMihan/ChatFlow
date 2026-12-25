@@ -190,5 +190,281 @@
   },
   "btnReloadTab": {
     "message": "Recharger l’onglet"
+  },
+  "btnClearData": {
+    "message": "Effacer les données"
+  },
+  "topActiveChat": {
+    "message": "Discussion active"
+  },
+  "btnRefresh": {
+    "message": "Actualiser"
+  },
+  "badgeNew": {
+    "message": "Nouveau"
+  },
+  "notSupportedTitle": {
+    "message": "WhatsApp ou Messenger"
+  },
+  "notSupportedDesc": {
+    "message": "Ouvrez WhatsApp Web ou Facebook Messenger et sélectionnez une conversation pour commencer."
+  },
+  "btnOpenWa": {
+    "message": "Ouvrir WhatsApp Web"
+  },
+  "btnOpenMsgr": {
+    "message": "Ouvrir Messenger"
+  },
+  "selectChatTitle": {
+    "message": "Sélectionnez une conversation"
+  },
+  "selectChatDesc": {
+    "message": "Cliquez sur une discussion dans WhatsApp Web ou Messenger pour analyser et exporter."
+  },
+  "readyDesc": {
+    "message": "Cliquez ci-dessous pour lire tous les messages du début jusqu'au plus récent."
+  },
+  "yourNameExport": {
+    "message": "Votre nom dans cet export"
+  },
+  "errorTitle": {
+    "message": "Avis de scan"
+  },
+  "btnTryAgain": {
+    "message": "Réessayer"
+  },
+  "btnCopyErrorDetails": {
+    "message": "Copier les détails de l'erreur"
+  },
+  "incompleteTitle": {
+    "message": "Le scan est peut-être incomplet"
+  },
+  "coverageAudit": {
+    "message": "Audit de couverture"
+  },
+  "auditCandidates": {
+    "message": "Candidats"
+  },
+  "auditExported": {
+    "message": "Exportés"
+  },
+  "auditNonMsg": {
+    "message": "Sép / Syst / Bruit"
+  },
+  "auditUnrecognized": {
+    "message": "Non reconnus"
+  },
+  "auditScrollGaps": {
+    "message": "Écarts de défilement"
+  },
+  "auditVerifyDiffs": {
+    "message": "Écarts vérif."
+  },
+  "auditVerification": {
+    "message": "Vérification"
+  },
+  "auditPassTimings": {
+    "message": "Temps de passe"
+  },
+  "btnVerifyNow": {
+    "message": "Vérifier maintenant"
+  },
+  "btnCopyDebugReport": {
+    "message": "Copier le rapport de débogage"
+  },
+  "includeSampleText": {
+    "message": "Inclure un extrait de texte"
+  },
+  "partialBannerTitle": {
+    "message": "Scanné uniquement depuis les messages chargés. Les plus anciens n'ont pas été chargés."
+  },
+  "btnRescanAll": {
+    "message": "Tout rescanner"
+  },
+  "senderImbalanceTitle": {
+    "message": "Alerte de déséquilibre d'expéditeur"
+  },
+  "checksWarningTitle": {
+    "message": "Certaines vérifications ont échoué"
+  },
+  "activeSenders": {
+    "message": "Expéditeurs actifs"
+  },
+  "activityBreakdown": {
+    "message": "Répartition de l'activité"
+  },
+  "colPeriod": {
+    "message": "Période"
+  },
+  "colMessages": {
+    "message": "Messages"
+  },
+  "colShare": {
+    "message": "Part"
+  },
+  "colChange": {
+    "message": "Évolution"
+  },
+  "messagesByWeekday": {
+    "message": "Messages par jour"
+  },
+  "segAll": {
+    "message": "Tous les messages"
+  },
+  "segFilter": {
+    "message": "Filtre de dates"
+  },
+  "startDate": {
+    "message": "Date de début"
+  },
+  "endDate": {
+    "message": "Date de fin"
+  },
+  "optAutoLocale": {
+    "message": "Auto (Langue)"
+  },
+  "optTime12h": {
+    "message": "12 heures"
+  },
+  "optTime24h": {
+    "message": "24 heures"
+  },
+  "optSizeS": {
+    "message": "Petit"
+  },
+  "optSizeM": {
+    "message": "Moyen"
+  },
+  "optSizeL": {
+    "message": "Grand"
+  },
+  "filterParticipants": {
+    "message": "Filtrer les participants"
+  },
+  "toggleSummary": {
+    "message": "Inclure la page de résumé"
+  },
+  "toggleTimestamps": {
+    "message": "Inclure les horaires"
+  },
+  "toggleGroupSender": {
+    "message": "Grouper par expéditeur"
+  },
+  "toggleReactions": {
+    "message": "Afficher les réactions"
+  },
+  "toggleMediaLabels": {
+    "message": "Afficher les libellés média"
+  },
+  "toggleSystemMessages": {
+    "message": "Afficher les messages système"
+  },
+  "toggleHideQuotes": {
+    "message": "Masquer les citations"
+  },
+  "btnDownloadMd": {
+    "message": "Télécharger Markdown (.md)"
+  },
+  "btnDownloadJson": {
+    "message": "Télécharger JSON (.json)"
+  },
+  "settingsAboutTitle": {
+    "message": "Paramètres et À propos"
+  },
+  "btnBack": {
+    "message": "Retour"
+  },
+  "settingsTheme": {
+    "message": "Thème"
+  },
+  "themeDark": {
+    "message": "Sombre"
+  },
+  "themeLight": {
+    "message": "Clair"
+  },
+  "settingsVersion": {
+    "message": "Version de l'extension"
+  },
+  "settingsDeveloper": {
+    "message": "Développeur"
+  },
+  "settingsPrivacy": {
+    "message": "Confidentialité"
+  },
+  "privacyClientSide": {
+    "message": "100% côté client"
+  },
+  "settingsDebugTitle": {
+    "message": "Journal de débogage"
+  },
+  "settingsDebugNote": {
+    "message": "Journaliser les phases et diagnostics"
+  },
+  "settingsThoroughTitle": {
+    "message": "Scan approfondi (toujours vérifier)"
+  },
+  "settingsThoroughNote": {
+    "message": "Toujours exécuter la seconde passe de vérification même si la passe 1 semble propre."
+  },
+  "integrityAuditTitle": {
+    "message": "Intégrité et audit de couverture"
+  },
+  "btnVerifyScan": {
+    "message": "Vérifier le scan"
+  },
+  "intCandidates": {
+    "message": "Lignes candidates vues"
+  },
+  "intCaptured": {
+    "message": "Messages capturés"
+  },
+  "intSepSysNoise": {
+    "message": "Séparateurs / Système / Bruit"
+  },
+  "intUnrecognized": {
+    "message": "Lignes non reconnues"
+  },
+  "intOverlap": {
+    "message": "Vérifications de chevauchement"
+  },
+  "intScrollGaps": {
+    "message": "Écarts de défilement (sans chevauchement)"
+  },
+  "intVerifyDiffs": {
+    "message": "Différences de vérification"
+  },
+  "intRejectedSeps": {
+    "message": "Séparateurs rejetés"
+  },
+  "intVerifyStatus": {
+    "message": "Statut de vérification"
+  },
+  "intPassTimings": {
+    "message": "Temps de passe"
+  },
+  "btnCopyDebugJson": {
+    "message": "Copier le rapport de débogage (JSON)"
+  },
+  "includeSampleTextDefault": {
+    "message": "Inclure un extrait (désactivé par défaut)"
+  },
+  "selectorDiagTitle": {
+    "message": "Diagnostic des sélecteurs"
+  },
+  "btnRunCheck": {
+    "message": "Lancer le test"
+  },
+  "btnClearSessionData": {
+    "message": "Effacer les données de session"
+  },
+  "clearDataTitle": {
+    "message": "Effacer les données ?"
+  },
+  "clearDataDesc": {
+    "message": "Ceci efface le scan actuel de la mémoire. Vos discussions restent intactes."
+  },
+  "btnClear": {
+    "message": "Effacer"
   }
 }

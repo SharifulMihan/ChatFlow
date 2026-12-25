@@ -140,12 +140,12 @@ Because ChatFlow runs completely locally as an unpacked Manifest V3 extension, i
 
 | Option | Choices | Notes |
 | --- | --- | --- |
-| **Output Formats** | Word (`.docx`), PDF (Print), Plain Text (`.txt`) | Chunked `.docx` generation handles 50,000+ messages smoothly |
-| **Layouts** | Chat bubbles, Compact transcript, Plain text | Auto-switches huge chats (>20,000 msgs) to Compact for fast opening |
-| **Date Range** | All messages, Custom Date filter | Filter down to specific weeks, months, or days |
+| **Output Formats** | Word (`.docx`), PDF (Print), Plain Text (`.txt`), Markdown (`.md`), JSON (`.json`) | Chunked `.docx` generation handles 50,000+ messages; JSON omits internal vote/fingerprint metadata |
+| **Layouts** | Chat bubbles, Compact transcript, Plain text | Distinct monospace Plain layout across `.docx`, `.pdf`, and live preview; auto-switches huge chats (>20,000 msgs) to Compact |
+| **Date & Participant Filters** | All messages, Custom Date filter (local time), Filter participants | Filter down to specific dates and/or selected senders |
 | **Color Mode** | Color, Black & White | Color mode pins you to `#1B5E3F` green and contact to `#1D4ED8` blue |
-| **Page & Typography** | A4 / Letter, Small / Medium / Large font | Includes `w:noProof` & script-aware fonts (`Segoe UI`, `Nirmala UI`, `Noto Sans Arabic`) |
-| **Content Toggles** | Summary page, Timestamps, Group by sender, Reactions, Media labels, System messages, Hide quoted replies | Live preview updates immediately as you toggle |
+| **Page & Typography** | A4 / Letter, Small / Medium / Large font | Includes `w:noProof`, `updateFields` (>3 mo TOC), & script-aware fonts (`Segoe UI`, `Nirmala UI`, `Noto Sans Arabic`) |
+| **Content Toggles** | Summary page, Timestamps, Group by sender, Reactions, Media labels, System messages, Hide quoted replies | Preferences persist locally (except *Group by sender*, which always resets to OFF) |
 
 ---
 
@@ -169,11 +169,11 @@ Because ChatFlow runs completely locally as an unpacked Manifest V3 extension, i
 
 ```text
 ChatFlow/
-├── manifest.json                 # Chrome Extension Manifest V3 configuration
+├── manifest.json                 # Chrome Extension Manifest V3 configuration (minimal permissions)
 ├── background/
-│   └── service-worker.js         # Side panel registration & session state relay
+│   └── service-worker.js         # Side panel registration, icon sync & compacted session cache
 ├── content/
-│   ├── content-script.js         # Page message bridge & scan lifecycle handler
+│   ├── content-script.js         # Page message bridge, GET_CHAT_INFO & header-scoped observer
 │   ├── scanner.js                # Two-phase scanner, overlap merging & AbortController
 │   ├── direction.js              # Multi-signal direction & sender separation engine
 │   ├── selectors.js              # Chat name sanitizer, date parsers & validation
@@ -185,33 +185,37 @@ ChatFlow/
 ├── lib/
 │   ├── transcript.js             # Filtering, grouping, media chips & shared colors
 │   ├── exporter-docx.js          # Microsoft Word (.docx) builder
-│   ├── exporter-pdf.js           # Print-to-PDF HTML generator
+│   ├── exporter-pdf.js           # CSP-compliant Print-to-PDF HTML generator
 │   ├── exporter-txt.js           # Formatted Plain Text (.txt) exporter
+│   ├── exporter-structured.js    # Markdown (.md) & JSON (.json) exporters
 │   └── vendor/docx.min.js        # Local docx library (zero external CDN requests)
 ├── sidepanel/
 │   ├── index.html                # Side panel layout (Overview, Participants, Export, Settings)
 │   ├── sidepanel.js              # Dashboard controller, charts, live preview & storage
-│   ├── css/                      # Design tokens, components & layout stylesheets
+│   ├── print.js                  # Standalone MV3 CSP-compliant PDF print script
+│   ├── css/                      # Design tokens, RTL-aware components & layout stylesheets
 │   └── fonts/                    # Bundled Inter font weights (.woff2)
-├── _locales/                     # 11 localized UI bundles (en, bn, es, pt_BR, fr, de, hi, ar, id, tr, ru)
+├── _locales/                     # 11 localized UI bundles (100% parity, RTL for Arabic)
+├── scripts/                      # Version manager, release packager & locale generator
 ├── docs/screenshots/             # Screenshots used in this README
-└── scratch/                      # Node.js verification & unit test suites
+└── tests/                        # Cross-platform Node.js unit & release readiness suites
 ```
 
-### Running Unit Tests
+### Running Checks & Unit Tests
 
-All core modules include standalone Node.js verification suites (requires Node.js 18+):
+All verification suites run cross-platform on Node.js 22+ with zero external test dependencies:
 
 ```bash
-node scratch/test_all.js
-node scratch/test_direction.js
-node scratch/test_part1_to_4.js
+npm run version:check
+npm run lint
+npm test
 ```
 
 ---
 
-## Privacy & Credits
+## Privacy, License & Credits
 
-- **100% Local & Private**: ChatFlow executes exclusively inside your browser. Zero cloud servers, zero external API calls, zero telemetry or analytics. Per-chat direction preferences store only participant display names and side flags in `chrome.storage.local` — never message text.
+- **100% Local & Private**: ChatFlow executes exclusively inside your browser. Zero cloud servers, zero external API calls, zero telemetry or analytics. See [`PRIVACY.md`](PRIVACY.md) for exact permissions and storage details.
+- **License**: Released under the [MIT License](LICENSE). Third-party attributions are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 - **Developed by**: **S.I.Mihan** ([@SharifulMihan](https://github.com/SharifulMihan))
 - **Built with**: Vanilla JavaScript (ES Modules), Chrome Side Panel API (Manifest V3), bundled Inter fonts, and local `docx` generation.

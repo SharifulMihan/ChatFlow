@@ -1000,21 +1000,32 @@ export function parseDateSeparatorText(str, format = 'MDY', lastDate = null, bas
   }
 
   // 6. Time-Only Separator (e.g. "12:45 AM" or "14:30")
+  const resolveTimeOnly = (hours, minutes) => {
+    const ref = lastDate ? new Date(lastDate) : (baseDate ? new Date(baseDate) : new Date());
+    const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), hours, minutes);
+    const sameDay = validateDate(d);
+    if (sameDay) return sameDay;
+    if (lastDate && d.getTime() < lastDate.getTime()) {
+      const nextDay = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + 1, hours, minutes);
+      const diffMs = nextDay.getTime() - lastDate.getTime();
+      if (diffMs > 0 && diffMs <= 16 * 60 * 60 * 1000) {
+        return validateDate(nextDay);
+      }
+    }
+    return null;
+  };
+
   const timeOnly12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)$/i);
   if (timeOnly12) {
     const tp = parseTimeParts(timeOnly12[1], timeOnly12[2], timeOnly12[3]);
-    const ref = lastDate ? new Date(lastDate) : (baseDate ? new Date(baseDate) : new Date());
-    const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), tp.hours, tp.minutes);
-    return validateDate(d);
+    return resolveTimeOnly(tp.hours, tp.minutes);
   }
 
   const timeOnly24 = s.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
   if (timeOnly24) {
     const hours = parseInt(timeOnly24[1], 10);
     const minutes = parseInt(timeOnly24[2], 10);
-    const ref = lastDate ? new Date(lastDate) : (baseDate ? new Date(baseDate) : new Date());
-    const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), hours, minutes);
-    return validateDate(d);
+    return resolveTimeOnly(hours, minutes);
   }
 
   // 7. Bengali Date/Time
